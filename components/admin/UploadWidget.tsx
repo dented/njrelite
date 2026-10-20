@@ -43,13 +43,19 @@ export default function UploadWidget({ defaultPrefix = "gallery", accept = "imag
     }
 
     setStatus("Uploading to S3...");
-    const putRes = await fetch(presign.uploadUrl, {
-      method: "PUT",
-      headers: {
-        "Content-Type": file.type,
-      },
-      body: file,
-    });
+    let putRes: Response;
+    try {
+      putRes = await fetch(presign.uploadUrl, {
+        method: "PUT",
+        headers: {
+          "Content-Type": file.type,
+        },
+        body: file,
+      });
+    } catch {
+      setStatus("Could not reach S3. Check bucket CORS allows PUT from this site with the Content-Type header, and verify the signed URL's bucket and region.");
+      return;
+    }
 
     if (!putRes.ok) {
       const text = await putRes.text();
