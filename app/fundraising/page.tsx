@@ -31,6 +31,7 @@ export default async function FundraisingPage() {
               </p>
               <div className="d-flex flex-wrap gap-2">
                 <a className="btn btn-njr btn-njr-primary px-4" href={hasFeaturedEvent ? "#featured-event" : "#events"}>View the next fundraiser</a>
+                <Link className="btn btn-njr btn-njr-ghost px-4" href="/fundraising/50-50">50/50 tickets</Link>
                 <Link className="btn btn-njr btn-njr-ghost px-4" href="/donate">Donate directly</Link>
               </div>
             </div>
@@ -52,8 +53,8 @@ export default async function FundraisingPage() {
       </section>
 
       <section className="fundraising-events py-5" id="events">
-        <div className="container py-4">
-          <div className="row align-items-end g-3 mb-5">
+        <div className="container pb-4">
+          <div className="row align-items-end g-3 mb-4">
             <div className="col-12 col-lg-8">
               <p className="fundraising-section-label mb-2">Come out & support</p>
               <h2 className="display-5 mb-2">Upcoming fundraising events</h2>

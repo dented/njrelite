@@ -18,6 +18,7 @@ export default function AdminHomePage() {
                 <h2 className="h5">Fundraising</h2>
                 <p className="small text-muted">Manage event details, dates, locations, posters, and the featured fundraiser.</p>
                 <Link className="btn btn-njr btn-njr-primary" href="/admin/fundraising">Open</Link>
+                <Link className="btn btn-outline-dark ms-2" href="/admin/raffle">50/50 draw</Link>
               </div>
             </article>
           </div>

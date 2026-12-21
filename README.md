@@ -132,3 +132,24 @@ Output: `out/`
 - Bootstrap JS bundle is loaded via CDN (for navbar collapse, carousel, accordion, modal).
 - Parallax overlay movement uses `data-parallax` + a small client script.
 - Images can be served from `/public/images/` and/or S3 (via uploaded URLs).
+
+### 50/50 preview
+
+Open /fundraising/50-50. Inline Stripe Elements requires a matching test pair:
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY (pk_test_) and STRIPE_SECRET_KEY (sk_test_).
+For deployed previews also set RAFFLE_TEST_ORIGIN and STRIPE_WEBHOOK_SECRET.
+Use a development DynamoDB table and AWS region. Forward payment_intent.succeeded
+to /api/stripe/webhook. Replaying the event should produce only one RAFFLE#TEST
+order per PaymentIntent. Existing hosted Checkout events are still supported.
+The confirmation page shows test numbers; no ticket email is sent.
+
+Do not launch real sales without verifying Stripe approval, applicable Ontario
+licensing and electronic raffle system requirements, and implementing approved
+rules, location/age checks, sales cutoff, ticket delivery and draw procedures.
+
+For local development without a Stripe secret key, sign in with the Stripe CLI,
+set RAFFLE_CLI_ACCOUNT to the expected sandbox account ID and RAFFLE_TEST_ORIGIN
+to the local server origin. The adapter checks the account and test mode before
+each request and never uses live mode. Use synthetic contact details only:
+CLI arguments can be visible to local processes. Without webhook forwarding,
+allow the inline confirmation page to load to record the test order.
