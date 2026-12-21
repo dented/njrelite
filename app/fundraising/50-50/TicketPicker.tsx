@@ -6,7 +6,7 @@ import { ticketPrice, validCount } from "@/lib/raffle-pricing";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
-export function Pot({ cents, testMode }: { cents: number | null; testMode: boolean }) {
+export function Pot({ cents }: { cents: number | null }) {
   const router = useRouter();
   useEffect(() => {
     const timer = setInterval(() => {
@@ -17,7 +17,7 @@ export function Pot({ cents, testMode }: { cents: number | null; testMode: boole
   const money = (divisor: number) => cents === null ? "Unavailable" :
     (cents / divisor).toLocaleString("en-CA", { style: "currency", currency: "CAD" });
   return <div className="glass p-4 mb-4 d-flex flex-wrap gap-4 align-items-center text-white" aria-live="polite">
-    <div><div className="small text-uppercase fw-bold">{testMode ? "Test pot" : "Current pot"}</div>
+    <div><div className="small text-uppercase fw-bold">Current pot</div>
       <strong className={cents === null ? "fs-5" : "display-4"}>{money(100)}</strong></div>
     <div className="border-start ps-4"><div className="small text-uppercase fw-bold">Winner’s half</div>
       <strong className="fs-2">{money(200)}</strong></div>
