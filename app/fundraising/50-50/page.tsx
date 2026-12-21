@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { z } from "zod";
 import { ticketPrice, validCount } from "@/lib/raffle-pricing";
-import { potTotal, issueInlineTickets, previewOrigin, raffleSalesClosed, raffleSalesEndIso } from "@/lib/raffle";
+import { potTotal, issueInlineTickets, raffleSalesClosed, raffleSalesEndIso } from "@/lib/raffle";
 import { createIntent, retrieveIntent } from "@/lib/raffle-checkout";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +30,7 @@ async function checkout(data: FormData) {
     playerName: z.string().trim().max(120).optional(),
     tickets: z.coerce.number().refine(validCount),
   }).safeParse(Object.fromEntries(data));
-  if (!checkoutEnabled || !previewOrigin() || !result.success || raffleSalesClosed()) return null;
+  if (!checkoutEnabled || !result.success || raffleSalesClosed()) return null;
   const { name, email, phone, tickets, playerName } = result.data;
   const intent = await createIntent({
     amount: ticketPrice(tickets), currency: "cad", payment_method_types: ["card"],
@@ -59,7 +59,7 @@ export default async function Draw({ searchParams }: {
   const tickets = id ? await confirm(id) : undefined;
   const closed = checkoutEnabled && raffleSalesClosed();
   const salesEndIso = raffleSalesEndIso();
-  const total = checkoutEnabled ? await potTotal(liveMode) : 0;
+  const total = checkoutEnabled ? await potTotal() : 0;
   return (
     <main id="main">
       <section className="parallax bg-arena hero fundraising-hero">
@@ -69,7 +69,7 @@ export default async function Draw({ searchParams }: {
             <div className="col-lg-6">
               <Link href="/fundraising" className="text-white">← All fundraisers</Link>
               <h1 className="display-1 text-white mt-4">50/50 Draw</h1>
-              <Pot cents={total} testMode={testMode} />
+              <Pot cents={total} active={testMode} />
               <p className="lead">Half the pot goes to one lucky winner. The other half helps Niagara Jr Elite players cover ice time, equipment and travel.</p>
               <p className="text-white">Ticket sales end on July 31, 2027 at 11:59 PM ET.</p>
             </div>
