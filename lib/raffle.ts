@@ -5,7 +5,16 @@ import { getContentTableName, getDynamoDocClient } from "@/lib/dynamodb";
 import { ticketPrice, validCount } from "./raffle-pricing";
 
 export function useRaffleCli() {
-  return process.env.NODE_ENV === "development" && !!process.env.RAFFLE_CLI_ACCOUNT && !process.env.STRIPE_SECRET_KEY;
+  const origin = process.env.RAFFLE_TEST_ORIGIN;
+  const localhostOrigin = !!origin && (() => {
+    try {
+      return new URL(origin).hostname === "localhost";
+    } catch {
+      return false;
+    }
+  })();
+  return (process.env.NODE_ENV === "development" || localhostOrigin) &&
+    !!process.env.RAFFLE_CLI_ACCOUNT && !process.env.STRIPE_SECRET_KEY;
 }
 
 export function previewOrigin() {

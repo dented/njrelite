@@ -150,7 +150,7 @@ export default function TicketPicker({ checkout, active, players }: {
         value={custom} onChange={event => setCustom(event.target.value)} />}
     </fieldset>
     <input type="hidden" name="tickets" value={valid ? count : ""} />
-    <label className="w-100 mb-2 fw-semibold">Select a player to support (optional)
+    <label className="w-100 mb-2 fw-semibold">Player last name to support (optional)
       <div className="position-relative">
         <input
           className="form-control"
