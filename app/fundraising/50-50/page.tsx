@@ -14,9 +14,7 @@ export const metadata = {
 };
 const key = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 const path = "/fundraising/50-50";
-const testMode = key?.startsWith("pk_test_") ?? false;
-const liveMode = key?.startsWith("pk_live_") ?? false;
-const checkoutEnabled = testMode || liveMode;
+const checkoutEnabled = key?.startsWith("pk_") ?? false;
 
 async function checkout(data: FormData) {
   "use server";
@@ -69,13 +67,13 @@ export default async function Draw({ searchParams }: {
             <div className="col-lg-6">
               <Link href="/fundraising" className="text-white">← All fundraisers</Link>
               <h1 className="display-1 text-white mt-4">50/50 Draw</h1>
-              <Pot cents={total} active={testMode} />
+              <Pot cents={total} />
               <p className="lead">Half the pot goes to one lucky winner. The other half helps Niagara Jr Elite players cover ice time, equipment and travel.</p>
               <p className="text-white">Ticket sales end on July 31, 2027 at 11:59 PM ET.</p>
             </div>
             <div className="col-lg-6">
               <div className="bg-white text-dark rounded-4 p-4 p-md-5 shadow">
-                <p className="fundraising-section-label">{testMode ? "Test mode" : "Niagara Jr Elite · 50/50"}</p>
+                <p className="fundraising-section-label">Niagara Jr Elite · 50/50</p>
                 {tickets?.length ? <>
                   <h2>Your tickets</h2>
                   <ul>{tickets.map(ticket => <li key={ticket}><code>{ticket}</code></li>)}</ul>

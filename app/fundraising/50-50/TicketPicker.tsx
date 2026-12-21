@@ -6,19 +6,18 @@ import { ticketPrice, validCount } from "@/lib/raffle-pricing";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
-export function Pot({ cents, active }: { cents: number | null; active: boolean }) {
+export function Pot({ cents }: { cents: number | null }) {
   const router = useRouter();
   useEffect(() => {
-    if (!active) return;
     const timer = setInterval(() => {
       if (!document.hidden) router.refresh();
     }, 30000);
     return () => clearInterval(timer);
-  }, [active, router]);
+  }, [router]);
   const money = (divisor: number) => cents === null ? "Unavailable" :
     (cents / divisor).toLocaleString("en-CA", { style: "currency", currency: "CAD" });
   return <div className="glass p-4 mb-4 d-flex flex-wrap gap-4 align-items-center text-white" aria-live="polite">
-    <div><div className="small text-uppercase fw-bold">{active ? "Test pot" : "Current pot"}</div>
+    <div><div className="small text-uppercase fw-bold">Current pot</div>
       <strong className={cents === null ? "fs-5" : "display-4"}>{money(100)}</strong></div>
     <div className="border-start ps-4"><div className="small text-uppercase fw-bold">Winner’s half</div>
       <strong className="fs-2">{money(200)}</strong></div>
@@ -26,7 +25,7 @@ export function Pot({ cents, active }: { cents: number | null; active: boolean }
 }
 
 const key = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
-const stripePromise = key?.startsWith("pk_test_") ? loadStripe(key) : null;
+const stripePromise = key?.startsWith("pk_") ? loadStripe(key) : null;
 
 function Payment({ amount, back }: { amount: string; back: () => void }) {
   const stripe = useStripe();
