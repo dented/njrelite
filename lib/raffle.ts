@@ -6,6 +6,24 @@ import { ticketPrice, validCount } from "./raffle-pricing";
 
 const raffleSalesEndAt = new Date("2027-08-01T03:59:59.999Z");
 
+type RaffleMode = "LIVE" | "TEST";
+
+function modeFromLive(live: boolean): RaffleMode {
+  return live ? "LIVE" : "TEST";
+}
+
+function currentMode(): RaffleMode {
+  return process.env.STRIPE_SECRET_KEY?.startsWith("sk_live_") ? "LIVE" : "TEST";
+}
+
+function ordersPk(mode: RaffleMode) {
+  return "RAFFLE#" + mode;
+}
+
+function drawKey(mode: RaffleMode) {
+  return { pk: "RAFFLE_DRAW", sk: mode };
+}
+
 export function raffleSalesEndIso() {
   return raffleSalesEndAt.toISOString();
 }
@@ -46,23 +64,24 @@ export async function issueTickets(session: Stripe.Checkout.Session) {
 export function issueInlineTickets(intent: Stripe.PaymentIntent) {
   if (intent.metadata.paymentKind !== "raffle-inline") return;
   return recordOrder(intent.id, intent.livemode, intent.status === "succeeded", intent.currency,
-    intent.amount_received, intent.metadata, intent.receipt_email, intent.id);
+    intent.amount_received || intent.amount, intent.metadata, intent.receipt_email, intent.id);
 }
 
 async function recordOrder(id: string, live: boolean, paid: boolean, currency: string | null,
   amount: number | null, metadata: Stripe.Metadata, email: string | null | undefined,
   paymentIntent: Stripe.Checkout.Session["payment_intent"]) {
   const count = Number(metadata.tickets);
-  if (live || !paid || currency !== "cad" || !validCount(count) || amount !== ticketPrice(count) || !email) return;
+  if (!paid || currency !== "cad" || !validCount(count) || amount !== ticketPrice(count) || !email) return;
   const client = getDynamoDocClient();
   const TableName = getContentTableName();
-  const Key = { pk: "RAFFLE#TEST", sk: id };
+  const mode = modeFromLive(live);
+  const Key = { pk: ordersPk(mode), sk: id };
   // Compare-and-swap the sequence and order together. A retry never burns numbers.
   for (let attempt = 0; attempt < 6; attempt++) {
     const existing = await client.send(new GetCommand({ TableName, Key, ConsistentRead: true }));
     if (existing.Item) return (existing.Item as Order).tickets;
     const closed = raffleSalesClosed();
-    const state = await drawState();
+    const state = await drawState(mode);
     const tickets = closed ? [] : Array.from({ length: count }, (_, i) =>
       "NJE-27-" + String(state.sequence + i + 1).padStart(6, "0"));
     const order = { ...Key, tickets, email,
@@ -73,7 +92,7 @@ async function recordOrder(id: string, live: boolean, paid: boolean, currency: s
       await client.send(new TransactWriteCommand({ TransactItems: [
         { Put: { TableName, Item: order, ConditionExpression: "attribute_not_exists(pk)" } },
         ...(closed ? [] : [{ Update: {
-          TableName, Key: drawKey,
+          TableName, Key: drawKey(mode),
           UpdateExpression: "SET #seq = :next",
           ConditionExpression: "attribute_not_exists(#seq) OR #seq = :prev",
           ExpressionAttributeNames: { "#seq": "sequence" },
@@ -98,21 +117,19 @@ type DrawState = {
   winner?: { ticket: string; orderId: string; drawnAt: string; entries: number; pot: number };
 };
 
-const drawKey = { pk: "RAFFLE_DRAW", sk: "TEST" };
-
-export async function drawState(): Promise<DrawState> {
+export async function drawState(mode: RaffleMode = currentMode()): Promise<DrawState> {
   const { Item } = await getDynamoDocClient().send(new GetCommand({
-    TableName: getContentTableName(), Key: drawKey, ConsistentRead: true,
+    TableName: getContentTableName(), Key: drawKey(mode), ConsistentRead: true,
   }));
   return { sequence: 0, ...Item };
 }
 
-export async function orders(): Promise<Order[]> {
+export async function orders(mode: RaffleMode = currentMode()): Promise<Order[]> {
   const client = getDynamoDocClient();
   const query: QueryCommandInput = {
     TableName: getContentTableName(),
     KeyConditionExpression: "pk = :pk",
-    ExpressionAttributeValues: { ":pk": "RAFFLE#TEST" },
+    ExpressionAttributeValues: { ":pk": ordersPk(mode) },
     ConsistentRead: true,
   };
   const result: Order[] = [];
@@ -136,7 +153,7 @@ export function summarize(rows: Order[]) {
 
 export async function potTotal() {
   try {
-    return summarize(await orders()).pot;
+    return summarize(await orders(currentMode())).pot;
   } catch {
     console.error("Unable to load the 50/50 pot");
     return null;
@@ -144,8 +161,9 @@ export async function potTotal() {
 }
 
 export async function closeDraw() {
+  const mode = currentMode();
   await getDynamoDocClient().send(new UpdateCommand({
-    TableName: getContentTableName(), Key: drawKey,
+    TableName: getContentTableName(), Key: drawKey(mode),
     UpdateExpression: "SET closedAt = :now",
     ConditionExpression: "attribute_not_exists(closedAt)",
     ExpressionAttributeValues: { ":now": new Date().toISOString() },
@@ -153,9 +171,10 @@ export async function closeDraw() {
 }
 
 export async function runDraw() {
-  const state = await drawState();
+  const mode = currentMode();
+  const state = await drawState(mode);
   if (!raffleSalesClosed() || state.winner) return;
-  const rows = await orders();
+  const rows = await orders(mode);
   const { pot, entries } = summarize(rows);
   if (!entries) return;
   const { randomInt } = await import("node:crypto");
@@ -165,7 +184,7 @@ export async function runDraw() {
       const winner = { ticket: row.tickets[index], orderId: row.sk,
         drawnAt: new Date().toISOString(), entries, pot };
       await getDynamoDocClient().send(new UpdateCommand({
-        TableName: getContentTableName(), Key: drawKey,
+        TableName: getContentTableName(), Key: drawKey(mode),
         UpdateExpression: "SET winner = :winner",
         ConditionExpression: "attribute_not_exists(winner)",
         ExpressionAttributeValues: { ":winner": winner },
