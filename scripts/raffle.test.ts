@@ -71,13 +71,15 @@ test("paid bundles issue stable ticket numbers on replay", async (t) => {
   }
   assert.equal(saved.size, 7);
   const intent = { id: "pi_example", amount_received: 3500, status: "succeeded",
-    metadata: { paymentKind: "raffle-inline", tickets: "4" }, currency: "cad",
+    metadata: { paymentKind: "raffle-inline", tickets: "4", playerId: "p1", playerName: "Test Player" }, currency: "cad",
     receipt_email: "buyer@example.org", livemode: false } as unknown as Stripe.PaymentIntent;
   assert.equal(await issueInlineTickets({ ...intent, status: "processing" }), undefined);
   assert.equal(await issueInlineTickets({ ...intent, amount_received: 1000 }), undefined);
   assert.equal(await issueInlineTickets({ ...intent, livemode: true }), undefined);
   const inline = await issueInlineTickets(intent);
   assert.equal(inline?.length, 4);
+  assert.equal(saved.get(intent.id)?.playerId, "p1");
+  assert.equal(saved.get(intent.id)?.playerName, "Test Player");
   assert.deepEqual(await issueInlineTickets(intent), inline);
   inline?.forEach(ticket => issued.add(ticket));
   assert.equal(saved.size, 8);

@@ -30,9 +30,9 @@ export default async function RaffleAdmin() {
     </section>
     <h2>Ticket register</h2>
     <div className="table-responsive"><table className="table">
-      <thead><tr><th>Buyer</th><th>Contact</th><th>Paid</th><th>Ticket references</th></tr></thead>
+      <thead><tr><th>Buyer</th><th>Supporting</th><th>Contact</th><th>Paid</th><th>Ticket references</th></tr></thead>
       <tbody>{rows.map(row => <tr key={row.sk}>
-        <td>{row.name || "—"}</td><td>{row.email}<br />{row.phone}</td><td>{money(row.amountCents)}</td>
+        <td>{row.name || "—"}</td><td>{row.playerName || "Entire team"}</td><td>{row.email}<br />{row.phone}</td><td>{money(row.amountCents)}</td>
         <td>{row.tickets.length ? <details><summary>{row.tickets[0]} {row.tickets.length > 1 && `(+${row.tickets.length - 1})`}</summary>
           {row.tickets.join(", ")}</details> : <strong className="text-danger">Late payment · review {row.sk}</strong>}</td>
       </tr>)}</tbody>

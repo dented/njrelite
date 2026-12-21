@@ -47,6 +47,7 @@ async function recordOrder(id: string, live: boolean, paid: boolean, currency: s
       "NJE-T01-" + String(state.sequence + i + 1).padStart(6, "0"));
     const order = { ...Key, tickets, email,
       name: metadata.name, phone: metadata.phone, requested: count,
+      playerId: metadata.playerId, playerName: metadata.playerName,
       amountCents: amount, paymentIntent, created: Math.floor(Date.now() / 1000) };
     try {
       await client.send(new TransactWriteCommand({ TransactItems: [
@@ -69,6 +70,7 @@ async function recordOrder(id: string, live: boolean, paid: boolean, currency: s
 
 type Order = {
   sk: string; tickets: string[]; email: string; phone?: string; name?: string;
+  playerId?: string; playerName?: string;
   amountCents: number; requested?: number;
 };
 type DrawState = {

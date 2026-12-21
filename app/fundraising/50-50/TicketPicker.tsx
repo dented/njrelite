@@ -71,10 +71,13 @@ function Payment({ amount, back }: { amount: string; back: () => void }) {
   </form>;
 }
 
-export default function TicketPicker({ checkout, active }: {
+export default function TicketPicker({ checkout, active, players }: {
+  players: { id: string; name: string; position: string }[];
   checkout: (data: FormData) => Promise<string | null>;
   active: boolean;
 }) {
+  const [playerId, setPlayerId] = useState("");
+  const supported = players.find(player => player.id === playerId);
   const [preset, setPreset] = useState<number | null>(3);
   const [custom, setCustom] = useState("");
   const [secret, setSecret] = useState<string | null>(null);
@@ -126,6 +129,12 @@ export default function TicketPicker({ checkout, active }: {
         value={custom} onChange={event => setCustom(event.target.value)} />}
     </fieldset>
     <input type="hidden" name="tickets" value={valid ? count : ""} />
+    <label className="w-100 mb-2 fw-semibold">Select a player to support (optional)
+      <select className="form-select" name="playerId" value={playerId} onChange={event => setPlayerId(event.target.value)}>
+        <option value="">Entire team</option>
+        {players.map(player => <option key={player.id} value={player.id}>{player.name} ({player.position})</option>)}
+      </select>
+    </label>
     <label className="w-100 mb-2 fw-semibold">Full name
       <input className="form-control" name="name" autoComplete="name" required maxLength={120} pattern=".*\S.*" />
     </label>
@@ -153,6 +162,7 @@ export default function TicketPicker({ checkout, active }: {
     </form>
     {secret && <Elements stripe={stripePromise} options={{ clientSecret: secret }}>
       <p>{count} {count === 1 ? "ticket" : "tickets"} · {amount}</p>
+      <p>Supporting: <strong>{supported?.name ?? "Entire team"}</strong></p>
       <Payment amount={amount} back={() => setSecret(null)} />
     </Elements>}
   </>;

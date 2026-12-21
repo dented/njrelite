@@ -1,5 +1,7 @@
 import TicketPicker, { Pot } from "./TicketPicker";
 import Link from "next/link";
+import { getCurrentTeam } from "@/lib/content/teams";
+import { comparePlayersByLastName } from "@/lib/players";
 
 import { z } from "zod";
 import { ticketPrice, validCount } from "@/lib/raffle-pricing";
@@ -25,14 +27,19 @@ async function checkout(data: FormData) {
       const digits = value.replace(/[^0-9]/g, "").length;
       return digits >= 7 && digits <= 15;
     }),
+    playerId: z.string().default(""),
     tickets: z.coerce.number().refine(validCount),
   }).safeParse(Object.fromEntries(data));
   if (!origin || !key?.startsWith("pk_test_") || !result.success || (await drawState()).closedAt) return null;
-  const { name, email, phone, tickets } = result.data;
+  const { name, email, phone, tickets, playerId } = result.data;
+  const player = playerId ? (await getCurrentTeam()).players.find(p => p.id === playerId) : undefined;
+  if (playerId && !player) return null;
   const intent = await createIntent({
     amount: ticketPrice(tickets), currency: "cad", payment_method_types: ["card"],
     receipt_email: email, description: `Niagara Jr Elite 50/50 · ${tickets} test tickets`,
-    metadata: { paymentKind: "raffle-inline", tickets: String(tickets), name, phone },
+    metadata: { paymentKind: "raffle-inline", tickets: String(tickets), name, phone,
+      ...(player ? { playerId: player.id, playerName: player.name } : {}),
+    },
   });
   return intent.livemode ? null : intent.client_secret;
 }
@@ -55,6 +62,8 @@ export default async function Draw({ searchParams }: {
   const tickets = id ? await confirm(id) : undefined;
   const closed = preview && (await drawState()).closedAt;
   const total = preview ? await potTotal() : 0;
+  const players = closed || id ? [] : [...(await getCurrentTeam()).players]
+    .sort(comparePlayersByLastName).map(({ id, name, position }) => ({ id, name, position }));
   return (
     <main id="main">
       <section className="parallax bg-arena hero fundraising-hero">
@@ -81,7 +90,7 @@ export default async function Draw({ searchParams }: {
                   <p role="alert">We couldn't confirm this order. Refresh to check again before retrying payment.</p>
                 ) : <>
 
-                  <TicketPicker checkout={checkout} active={preview} />
+                  <TicketPicker players={players} checkout={checkout} active={preview} />
                 </>}
               </div>
             </div>
