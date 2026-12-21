@@ -3,6 +3,7 @@ export type Fundraiser = {
   title: string;
   date: string;
   location: string;
+  link?: string;
   description: string;
   icon: string;
   accent: string;

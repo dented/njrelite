@@ -1,7 +1,5 @@
 import TicketPicker, { Pot } from "./TicketPicker";
 import Link from "next/link";
-import { getCurrentTeam } from "@/lib/content/teams";
-import { comparePlayersByLastName } from "@/lib/players";
 
 import { z } from "zod";
 import { ticketPrice, validCount } from "@/lib/raffle-pricing";
@@ -29,18 +27,16 @@ async function checkout(data: FormData) {
       const digits = value.replace(/[^0-9]/g, "").length;
       return digits >= 7 && digits <= 15;
     }),
-    playerId: z.string().default(""),
+    playerName: z.string().trim().max(120).optional(),
     tickets: z.coerce.number().refine(validCount),
   }).safeParse(Object.fromEntries(data));
   if (!checkoutEnabled || !previewOrigin() || !result.success || raffleSalesClosed()) return null;
-  const { name, email, phone, tickets, playerId } = result.data;
-  const player = playerId ? (await getCurrentTeam()).players.find(p => p.id === playerId) : undefined;
-  if (playerId && !player) return null;
+  const { name, email, phone, tickets, playerName } = result.data;
   const intent = await createIntent({
     amount: ticketPrice(tickets), currency: "cad", payment_method_types: ["card"],
     receipt_email: email, description: `Niagara Jr Elite 50/50 · ${tickets} tickets`,
     metadata: { paymentKind: "raffle-inline", tickets: String(tickets), name, phone,
-      ...(player ? { playerId: player.id, playerName: player.name } : {}),
+      ...(playerName ? { playerName } : {}),
     },
   });
   return intent.client_secret;
@@ -64,8 +60,6 @@ export default async function Draw({ searchParams }: {
   const closed = checkoutEnabled && raffleSalesClosed();
   const salesEndIso = raffleSalesEndIso();
   const total = checkoutEnabled ? await potTotal(liveMode) : 0;
-  const players = closed || id ? [] : [...(await getCurrentTeam()).players]
-    .sort(comparePlayersByLastName).map(({ id, name, position }) => ({ id, name, position }));
   return (
     <main id="main">
       <section className="parallax bg-arena hero fundraising-hero">
@@ -92,7 +86,7 @@ export default async function Draw({ searchParams }: {
                   <p role="alert">We couldn't confirm this order. Refresh to check again before retrying payment.</p>
                 ) : <>
                   <p className="small text-muted">Sales close automatically at <time dateTime={salesEndIso}>July 31, 2027 at 11:59 PM ET</time>.</p>
-                  <TicketPicker players={players} checkout={checkout} active={checkoutEnabled} />
+                  <TicketPicker checkout={checkout} active={checkoutEnabled} />
                 </>}
               </div>
             </div>
