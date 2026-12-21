@@ -113,7 +113,27 @@ export async function issueManualTickets(input: {
     };
     try {
       await client.send(new TransactWriteCommand({ TransactItems: [
-        { Put: { TableName, Item: order, ConditionExpression: "attribute_not_exists(pk)" } },
+        { Update: {
+          TableName,
+          Key,
+          UpdateExpression: "SET tickets = :tickets, email = :email, #name = :name, phone = :phone, " +
+            "playerId = :playerId, playerName = :playerName, amountCents = :amountCents, " +
+            "requested = :requested, paymentIntent = :paymentIntent, created = :created",
+          ConditionExpression: "attribute_not_exists(#pk)",
+          ExpressionAttributeNames: { "#pk": "pk", "#name": "name" },
+          ExpressionAttributeValues: {
+            ":tickets": order.tickets,
+            ":email": order.email,
+            ":name": order.name,
+            ":phone": order.phone,
+            ":playerId": order.playerId,
+            ":playerName": order.playerName,
+            ":amountCents": order.amountCents,
+            ":requested": order.requested,
+            ":paymentIntent": order.paymentIntent,
+            ":created": order.created,
+          },
+        } },
         { Update: {
           TableName,
           Key: drawKey(mode),
@@ -155,7 +175,27 @@ async function recordOrder(id: string, live: boolean, paid: boolean, currency: s
       amountCents: amount, paymentIntent, created: Math.floor(Date.now() / 1000) };
     try {
       await client.send(new TransactWriteCommand({ TransactItems: [
-        { Put: { TableName, Item: order, ConditionExpression: "attribute_not_exists(pk)" } },
+        { Update: {
+          TableName,
+          Key,
+          UpdateExpression: "SET tickets = :tickets, email = :email, #name = :name, phone = :phone, " +
+            "playerId = :playerId, playerName = :playerName, amountCents = :amountCents, " +
+            "requested = :requested, paymentIntent = :paymentIntent, created = :created",
+          ConditionExpression: "attribute_not_exists(#pk)",
+          ExpressionAttributeNames: { "#pk": "pk", "#name": "name" },
+          ExpressionAttributeValues: {
+            ":tickets": order.tickets,
+            ":email": order.email,
+            ":name": order.name,
+            ":phone": order.phone,
+            ":playerId": order.playerId,
+            ":playerName": order.playerName,
+            ":amountCents": order.amountCents,
+            ":requested": order.requested,
+            ":paymentIntent": order.paymentIntent,
+            ":created": order.created,
+          },
+        } },
         ...(closed ? [] : [{ Update: {
           TableName, Key: drawKey(mode),
           UpdateExpression: "SET #seq = :next",
