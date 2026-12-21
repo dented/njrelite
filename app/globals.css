@@ -249,7 +249,7 @@ a{ text-decoration: none; }
 .fundraising-card:hover{ transform:translateY(-5px); box-shadow:0 24px 60px rgba(0,0,0,.13); }
 .fundraising-card-top{
   display:flex; align-items:center; justify-content:space-between;
-  min-height:105px; padding:22px 26px; color:#fff; background:var(--event-accent);
+  padding:8px 16px; color:#fff; background:var(--event-accent);
 }
 .fundraising-event-number{ font-size:2.5rem; font-weight:900; line-height:1; opacity:.3; }
 .fundraising-event-icon{ font-size:.72rem; font-weight:900; letter-spacing:.16em; border:1px solid rgba(255,255,255,.55); padding:8px 10px; }

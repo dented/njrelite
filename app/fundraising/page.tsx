@@ -52,8 +52,8 @@ export default async function FundraisingPage() {
       </section>
 
       <section className="fundraising-events py-5" id="events">
-        <div className="container py-4">
-          <div className="row align-items-end g-3 mb-5">
+        <div className="container pb-4">
+          <div className="row align-items-end g-3 mb-4">
             <div className="col-12 col-lg-8">
               <p className="fundraising-section-label mb-2">Come out & support</p>
               <h2 className="display-5 mb-2">Upcoming fundraising events</h2>
