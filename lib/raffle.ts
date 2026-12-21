@@ -73,7 +73,6 @@ export async function issueManualTickets(input: {
   name?: string;
   phone?: string;
   playerName?: string;
-  playerId?: string;
   reference?: string;
 }) {
   if (!validCount(input.tickets)) throw new Error("Invalid ticket count");
@@ -103,7 +102,6 @@ export async function issueManualTickets(input: {
       email,
       name: input.name,
       phone: input.phone,
-      playerId: input.playerId,
       playerName: input.playerName,
       amountCents: ticketPrice(input.tickets),
       requested: input.tickets,
@@ -116,7 +114,7 @@ export async function issueManualTickets(input: {
           TableName,
           Key,
           UpdateExpression: "SET tickets = :tickets, email = :email, #name = :name, phone = :phone, " +
-            "playerId = :playerId, playerName = :playerName, amountCents = :amountCents, " +
+            "playerName = :playerName, amountCents = :amountCents, " +
             "requested = :requested, paymentIntent = :paymentIntent, created = :created",
           ConditionExpression: "attribute_not_exists(#pk)",
           ExpressionAttributeNames: { "#pk": "pk", "#name": "name" },
@@ -125,7 +123,6 @@ export async function issueManualTickets(input: {
             ":email": order.email,
             ":name": order.name,
             ":phone": order.phone,
-            ":playerId": order.playerId,
             ":playerName": order.playerName,
             ":amountCents": order.amountCents,
             ":requested": order.requested,
@@ -170,7 +167,7 @@ async function recordOrder(id: string, live: boolean, paid: boolean, currency: s
       "NJE-27-" + String(state.sequence + i + 1).padStart(6, "0"));
     const order = { ...Key, tickets, email,
       name: metadata.name, phone: metadata.phone, requested: count,
-      playerId: metadata.playerId, playerName: metadata.playerName,
+      playerName: metadata.playerName,
       amountCents: amount, paymentIntent, created: Math.floor(Date.now() / 1000) };
     try {
       await client.send(new TransactWriteCommand({ TransactItems: [
@@ -178,7 +175,7 @@ async function recordOrder(id: string, live: boolean, paid: boolean, currency: s
           TableName,
           Key,
           UpdateExpression: "SET tickets = :tickets, email = :email, #name = :name, phone = :phone, " +
-            "playerId = :playerId, playerName = :playerName, amountCents = :amountCents, " +
+            "playerName = :playerName, amountCents = :amountCents, " +
             "requested = :requested, paymentIntent = :paymentIntent, created = :created",
           ConditionExpression: "attribute_not_exists(#pk)",
           ExpressionAttributeNames: { "#pk": "pk", "#name": "name" },
@@ -187,7 +184,6 @@ async function recordOrder(id: string, live: boolean, paid: boolean, currency: s
             ":email": order.email,
             ":name": order.name,
             ":phone": order.phone,
-            ":playerId": order.playerId,
             ":playerName": order.playerName,
             ":amountCents": order.amountCents,
             ":requested": order.requested,
@@ -213,7 +209,7 @@ async function recordOrder(id: string, live: boolean, paid: boolean, currency: s
 
 type Order = {
   pk: string; sk: string; tickets: string[]; email: string; phone?: string; name?: string;
-  playerId?: string; playerName?: string;
+  playerName?: string;
   amountCents: number; requested?: number; paymentIntent?: string | null; created?: number;
 };
 type DrawState = {
