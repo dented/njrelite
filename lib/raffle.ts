@@ -6,6 +6,24 @@ import { ticketPrice, validCount } from "./raffle-pricing";
 
 const raffleSalesEndAt = new Date("2027-08-01T03:59:59.999Z");
 
+type RaffleMode = "TEST" | "LIVE";
+
+function modeFromLive(live: boolean): RaffleMode {
+  return live ? "LIVE" : "TEST";
+}
+
+function liveModeFromEnv() {
+  return process.env.STRIPE_SECRET_KEY?.startsWith("sk_live_") ?? false;
+}
+
+function orderPk(mode: RaffleMode) {
+  return "RAFFLE#" + mode;
+}
+
+function drawKey(mode: RaffleMode) {
+  return { pk: "RAFFLE_DRAW", sk: mode };
+}
+
 export function raffleSalesEndIso() {
   return raffleSalesEndAt.toISOString();
 }
@@ -30,8 +48,7 @@ export function useRaffleCli() {
 export function previewOrigin() {
   const local = process.env.NODE_ENV === "development";
   const origin = process.env.RAFFLE_TEST_ORIGIN || (local ? "http://localhost:" + (process.env.PORT || "3000") : undefined);
-  if (!origin || (!useRaffleCli() && !process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_")) ||
-      (!local && !process.env.STRIPE_WEBHOOK_SECRET)) return;
+  if (!origin || (!useRaffleCli() && !process.env.STRIPE_SECRET_KEY?.startsWith("sk_"))) return;
   const url = new URL(origin);
   if (url.protocol === "https:" || url.hostname === "localhost") return url.origin;
 }
@@ -53,16 +70,18 @@ async function recordOrder(id: string, live: boolean, paid: boolean, currency: s
   amount: number | null, metadata: Stripe.Metadata, email: string | null | undefined,
   paymentIntent: Stripe.Checkout.Session["payment_intent"]) {
   const count = Number(metadata.tickets);
-  if (live || !paid || currency !== "cad" || !validCount(count) || amount !== ticketPrice(count) || !email) return;
+  if (!paid || currency !== "cad" || !validCount(count) || amount !== ticketPrice(count) || !email) return;
+  const mode = modeFromLive(live);
+  const draw = drawKey(mode);
   const client = getDynamoDocClient();
   const TableName = getContentTableName();
-  const Key = { pk: "RAFFLE#TEST", sk: id };
+  const Key = { pk: orderPk(mode), sk: id };
   // Compare-and-swap the sequence and order together. A retry never burns numbers.
   for (let attempt = 0; attempt < 6; attempt++) {
     const existing = await client.send(new GetCommand({ TableName, Key, ConsistentRead: true }));
     if (existing.Item) return (existing.Item as Order).tickets;
     const closed = raffleSalesClosed();
-    const state = await drawState();
+    const state = await drawState(live);
     const tickets = closed ? [] : Array.from({ length: count }, (_, i) =>
       "NJE-27-" + String(state.sequence + i + 1).padStart(6, "0"));
     const order = { ...Key, tickets, email,
@@ -73,7 +92,7 @@ async function recordOrder(id: string, live: boolean, paid: boolean, currency: s
       await client.send(new TransactWriteCommand({ TransactItems: [
         { Put: { TableName, Item: order, ConditionExpression: "attribute_not_exists(pk)" } },
         ...(closed ? [] : [{ Update: {
-          TableName, Key: drawKey,
+          TableName, Key: draw,
           UpdateExpression: "SET #seq = :next",
           ConditionExpression: "attribute_not_exists(#seq) OR #seq = :prev",
           ExpressionAttributeNames: { "#seq": "sequence" },
@@ -98,21 +117,20 @@ type DrawState = {
   winner?: { ticket: string; orderId: string; drawnAt: string; entries: number; pot: number };
 };
 
-const drawKey = { pk: "RAFFLE_DRAW", sk: "TEST" };
-
-export async function drawState(): Promise<DrawState> {
+export async function drawState(live = liveModeFromEnv()): Promise<DrawState> {
   const { Item } = await getDynamoDocClient().send(new GetCommand({
-    TableName: getContentTableName(), Key: drawKey, ConsistentRead: true,
+    TableName: getContentTableName(), Key: drawKey(modeFromLive(live)), ConsistentRead: true,
   }));
   return { sequence: 0, ...Item };
 }
 
-export async function orders(): Promise<Order[]> {
+export async function orders(live = liveModeFromEnv()): Promise<Order[]> {
+  const mode = modeFromLive(live);
   const client = getDynamoDocClient();
   const query: QueryCommandInput = {
     TableName: getContentTableName(),
     KeyConditionExpression: "pk = :pk",
-    ExpressionAttributeValues: { ":pk": "RAFFLE#TEST" },
+    ExpressionAttributeValues: { ":pk": orderPk(mode) },
     ConsistentRead: true,
   };
   const result: Order[] = [];
@@ -134,28 +152,28 @@ export function summarize(rows: Order[]) {
   return { pot, entries };
 }
 
-export async function potTotal() {
+export async function potTotal(live = liveModeFromEnv()) {
   try {
-    return summarize(await orders()).pot;
+    return summarize(await orders(live)).pot;
   } catch {
     console.error("Unable to load the 50/50 pot");
     return null;
   }
 }
 
-export async function closeDraw() {
+export async function closeDraw(live = liveModeFromEnv()) {
   await getDynamoDocClient().send(new UpdateCommand({
-    TableName: getContentTableName(), Key: drawKey,
+    TableName: getContentTableName(), Key: drawKey(modeFromLive(live)),
     UpdateExpression: "SET closedAt = :now",
     ConditionExpression: "attribute_not_exists(closedAt)",
     ExpressionAttributeValues: { ":now": new Date().toISOString() },
   }));
 }
 
-export async function runDraw() {
-  const state = await drawState();
+export async function runDraw(live = liveModeFromEnv()) {
+  const state = await drawState(live);
   if (!raffleSalesClosed() || state.winner) return;
-  const rows = await orders();
+  const rows = await orders(live);
   const { pot, entries } = summarize(rows);
   if (!entries) return;
   const { randomInt } = await import("node:crypto");
@@ -165,7 +183,7 @@ export async function runDraw() {
       const winner = { ticket: row.tickets[index], orderId: row.sk,
         drawnAt: new Date().toISOString(), entries, pot };
       await getDynamoDocClient().send(new UpdateCommand({
-        TableName: getContentTableName(), Key: drawKey,
+        TableName: getContentTableName(), Key: drawKey(modeFromLive(live)),
         UpdateExpression: "SET winner = :winner",
         ConditionExpression: "attribute_not_exists(winner)",
         ExpressionAttributeValues: { ":winner": winner },

@@ -134,10 +134,11 @@ Output: `out/`
 - Parallax overlay movement uses `data-parallax` + a small client script.
 - Images can be served from `/public/images/` and/or S3 (via uploaded URLs).
 
-### 50/50 preview
+### 50/50 checkout
 
 Open /fundraising/50-50. Inline Stripe Elements requires a matching test pair:
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY (pk_test_) and STRIPE_SECRET_KEY (sk_test_).
+To run live sales, use the matching live pair (pk_live_ + sk_live_).
 For deployed previews also set RAFFLE_TEST_ORIGIN and STRIPE_WEBHOOK_SECRET.
 Use a development DynamoDB table and AWS region. Forward payment_intent.succeeded
 to /api/stripe/webhook. Replaying the event should produce only one RAFFLE#TEST
