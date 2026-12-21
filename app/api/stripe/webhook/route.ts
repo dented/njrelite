@@ -1,3 +1,4 @@
+import { issueTickets } from "@/lib/raffle";
 import Stripe from "stripe";
 import { requireEnv } from "@/lib/env";
 import { recordPaymentAndUpdateRaised, type Payment } from "@/lib/content/payments";
@@ -18,6 +19,10 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("Invalid Stripe webhook signature", error);
     return new Response("Invalid signature", { status: 400 });
+  }
+
+  if (event.type === "checkout.session.completed" && event.data.object.metadata?.paymentKind === "raffle-preview") {
+    await issueTickets(event.data.object);
   }
 
   if (event.type === "payment_intent.succeeded") {

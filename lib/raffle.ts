@@ -1,0 +1,145 @@
+import type Stripe from "stripe";
+import { GetCommand, TransactWriteCommand, UpdateCommand, QueryCommand, type QueryCommandInput } from "@aws-sdk/lib-dynamodb";
+import { getContentTableName, getDynamoDocClient } from "@/lib/dynamodb";
+
+import { ticketPrice, validCount } from "./raffle-pricing";
+
+export function useRaffleCli() {
+  return process.env.NODE_ENV === "development" && !!process.env.RAFFLE_CLI_ACCOUNT && !process.env.STRIPE_SECRET_KEY;
+}
+
+export function previewOrigin() {
+  const local = process.env.NODE_ENV === "development";
+  const origin = process.env.RAFFLE_TEST_ORIGIN || (local ? "http://localhost:" + (process.env.PORT || "3000") : undefined);
+  if (!origin || (!useRaffleCli() && !process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_")) ||
+      (!local && !process.env.STRIPE_WEBHOOK_SECRET)) return;
+  const url = new URL(origin);
+  if (url.protocol === "https:" || url.hostname === "localhost") return url.origin;
+}
+
+// Both the signed webhook and the return page can arrive first.
+export async function issueTickets(session: Stripe.Checkout.Session) {
+  const count = Number(session.metadata?.tickets);
+  if (session.livemode || session.metadata?.paymentKind !== "raffle-preview" ||
+      session.payment_status !== "paid" || session.currency !== "cad" ||
+      !validCount(count) || session.amount_total !== ticketPrice(count) || !session.customer_details?.email) {
+    return;
+  }
+  const client = getDynamoDocClient();
+  const TableName = getContentTableName();
+  const Key = { pk: "RAFFLE#TEST", sk: session.id };
+  // Compare-and-swap the sequence and order together. A retry never burns numbers.
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const existing = await client.send(new GetCommand({ TableName, Key, ConsistentRead: true }));
+    if (existing.Item) return (existing.Item as Order).tickets;
+    const state = await drawState();
+    const tickets = state.closedAt ? [] : Array.from({ length: count }, (_, i) =>
+      "NJE-T01-" + String(state.sequence + i + 1).padStart(6, "0"));
+    const order = { ...Key, tickets, email: session.customer_details.email,
+      name: session.metadata.name, phone: session.metadata.phone, requested: count,
+      amountCents: session.amount_total, paymentIntent: session.payment_intent, created: session.created };
+    try {
+      await client.send(new TransactWriteCommand({ TransactItems: [
+        { Put: { TableName, Item: order, ConditionExpression: "attribute_not_exists(pk)" } },
+        ...(state.closedAt ? [] : [{ Update: {
+          TableName, Key: drawKey,
+          UpdateExpression: "SET #seq = :next",
+          ConditionExpression: "attribute_not_exists(closedAt) AND (attribute_not_exists(#seq) OR #seq = :prev)",
+          ExpressionAttributeNames: { "#seq": "sequence" },
+          ExpressionAttributeValues: { ":prev": state.sequence, ":next": state.sequence + count },
+        } }]),
+      ] }));
+      return tickets;
+    } catch (error) {
+      if (!(error instanceof Error && error.name === "TransactionCanceledException") || attempt === 5) throw error;
+      await new Promise(resolve => setTimeout(resolve, 20 * 2 ** attempt));
+    }
+  }
+}
+
+type Order = {
+  sk: string; tickets: string[]; email: string; phone?: string; name?: string;
+  amountCents: number; requested?: number;
+};
+type DrawState = {
+  sequence: number; closedAt?: string;
+  winner?: { ticket: string; orderId: string; drawnAt: string; entries: number; pot: number };
+};
+
+const drawKey = { pk: "RAFFLE_DRAW", sk: "TEST" };
+
+export async function drawState(): Promise<DrawState> {
+  const { Item } = await getDynamoDocClient().send(new GetCommand({
+    TableName: getContentTableName(), Key: drawKey, ConsistentRead: true,
+  }));
+  return { sequence: 0, ...Item };
+}
+
+export async function orders(): Promise<Order[]> {
+  const client = getDynamoDocClient();
+  const query: QueryCommandInput = {
+    TableName: getContentTableName(),
+    KeyConditionExpression: "pk = :pk",
+    ExpressionAttributeValues: { ":pk": "RAFFLE#TEST" },
+    ConsistentRead: true,
+  };
+  const result: Order[] = [];
+  do {
+    const page = await client.send(new QueryCommand(query));
+    for (const item of page.Items ?? []) result.push(item as Order);
+    query.ExclusiveStartKey = page.LastEvaluatedKey;
+  } while (query.ExclusiveStartKey);
+  return result;
+}
+
+export function summarize(rows: Order[]) {
+  let pot = 0, entries = 0;
+  for (const row of rows) {
+    if (!row.tickets.length) continue;
+    pot += row.amountCents;
+    entries += row.tickets.length;
+  }
+  return { pot, entries };
+}
+
+export async function potTotal() {
+  try {
+    return summarize(await orders()).pot;
+  } catch {
+    console.error("Unable to load the 50/50 pot");
+    return null;
+  }
+}
+
+export async function closeDraw() {
+  await getDynamoDocClient().send(new UpdateCommand({
+    TableName: getContentTableName(), Key: drawKey,
+    UpdateExpression: "SET closedAt = :now",
+    ConditionExpression: "attribute_not_exists(closedAt)",
+    ExpressionAttributeValues: { ":now": new Date().toISOString() },
+  }));
+}
+
+export async function runDraw() {
+  const state = await drawState();
+  if (!state.closedAt || state.winner) return;
+  const rows = await orders();
+  const { pot, entries } = summarize(rows);
+  if (!entries) return;
+  const { randomInt } = await import("node:crypto");
+  let index = randomInt(entries);
+  for (const row of rows) {
+    if (index < row.tickets.length) {
+      const winner = { ticket: row.tickets[index], orderId: row.sk,
+        drawnAt: new Date().toISOString(), entries, pot };
+      await getDynamoDocClient().send(new UpdateCommand({
+        TableName: getContentTableName(), Key: drawKey,
+        UpdateExpression: "SET winner = :winner",
+        ConditionExpression: "closedAt = :closed AND attribute_not_exists(winner)",
+        ExpressionAttributeValues: { ":closed": state.closedAt, ":winner": winner },
+      }));
+      return;
+    }
+    index -= row.tickets.length;
+  }
+}

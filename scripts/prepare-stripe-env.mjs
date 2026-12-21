@@ -3,7 +3,7 @@ import { appendFileSync } from "node:fs";
 // Amplify build variables must be persisted for Next.js server routes.
 // Never print the values: the secret and webhook keys are server-only.
 const required = ["STRIPE_SECRET_KEY", "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY"];
-const keys = [...required, "STRIPE_WEBHOOK_SECRET"];
+const keys = [...required, "STRIPE_WEBHOOK_SECRET", "RAFFLE_TEST_ORIGIN"];
 const missing = required.filter((key) => !process.env[key]?.trim());
 if (missing.length) {
   throw new Error(`Missing Amplify environment variables: ${missing.join(", ")}`);

@@ -31,6 +31,7 @@ export default async function FundraisingPage() {
               </p>
               <div className="d-flex flex-wrap gap-2">
                 <a className="btn btn-njr btn-njr-primary px-4" href={hasFeaturedEvent ? "#featured-event" : "#events"}>View the next fundraiser</a>
+                <Link className="btn btn-njr btn-njr-ghost px-4" href="/fundraising/50-50">50/50 tickets</Link>
                 <Link className="btn btn-njr btn-njr-ghost px-4" href="/donate">Donate directly</Link>
               </div>
             </div>
