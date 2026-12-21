@@ -109,8 +109,9 @@ build:
     - npm run build
 ```
 
-The helper writes only the Stripe variables into the ignored `.env.production` file
-without logging their values. It stops the build if either payment key is missing.
+The helper writes required runtime variables (including Stripe and admin auth) into
+the ignored `.env.production` file without logging their values. It stops the build
+if required payment or admin-auth keys are missing.
 Do not put the secret key in `NEXT_PUBLIC_*` or `next.config.js`'s `env` option.
 Redeploy after changing the environment variables or build settings.
 

@@ -1,4 +1,4 @@
-import { closeDraw, runDraw } from "@/lib/raffle";
+import { runDraw } from "@/lib/raffle";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
@@ -9,8 +9,7 @@ export async function POST(request: Request) {
   const data = await request.formData();
   if (data.get("confirm") !== "on") return new Response("Confirmation required", { status: 400 });
   try {
-    if (data.get("action") === "close") await closeDraw();
-    else if (data.get("action") === "draw") await runDraw();
+    if (data.get("action") === "draw") await runDraw();
     else return new Response("Invalid action", { status: 400 });
   } catch (error) {
     if (!(error instanceof Error && error.name === "ConditionalCheckFailedException")) throw error;

@@ -1,10 +1,12 @@
 import Link from "next/link";
-import { drawState, orders, summarize } from "@/lib/raffle";
+import { drawState, orders, raffleSalesClosed, raffleSalesEndIso, summarize } from "@/lib/raffle";
 
 export const dynamic = "force-dynamic";
 
 export default async function RaffleAdmin() {
-  const { winner, closedAt } = await drawState();
+  const { winner } = await drawState();
+  const salesClosed = raffleSalesClosed();
+  const salesEndIso = raffleSalesEndIso();
   const rows = await orders();
   const { entries, pot } = summarize(rows);
   const buyer = rows.find(row => row.sk === winner?.orderId);
@@ -14,19 +16,18 @@ export default async function RaffleAdmin() {
     <h1 className="mt-3">50/50 · Test draw T01</h1>
     <p className="lead">{entries} tickets · {money(pot)} pot · {money(pot / 2)} winner’s share</p>
     <section className="card p-4 mb-4">
-      {closedAt && <p>Sales closed: {closedAt}</p>}
+      <p>Sales close automatically at <time dateTime={salesEndIso}>July 31, 2027 at 11:59 PM ET</time>.</p>
       {winner ? <>
         <h2>Winning ticket: {winner.ticket}</h2>
         <p>{buyer?.name} · {buyer?.email} · {buyer?.phone}</p>
         <small>Drawn {winner.drawnAt} from {winner.entries} tickets · {money(winner.pot / 2)} prize</small>
-      </> : entries ? <form method="post" action="/api/admin/raffle">
-        <p>{closedAt ? "Every issued ticket has one chance. The result is final." :
-          "Reconcile Stripe payments before closing. Payments recorded after closing are excluded and flagged below."}</p>
+      </> : entries ? salesClosed ? <form method="post" action="/api/admin/raffle">
+        <p>Every issued ticket has one chance. The result is final.</p>
         <label className="d-block mb-3"><input type="checkbox" required name="confirm" /> I understand this cannot be undone.</label>
-        <button className="btn btn-danger" name="action" value={closedAt ? "draw" : "close"}>
-          {closedAt ? "Draw one test winner" : "Close test sales"}
+        <button className="btn btn-danger" name="action" value="draw">
+          Draw one test winner
         </button>
-      </form> : <p>No tickets issued yet.</p>}
+      </form> : <p>Sales are currently open. Drawing is enabled after sales close.</p> : <p>No tickets issued yet.</p>}
     </section>
     <h2>Ticket register</h2>
     <div className="table-responsive"><table className="table">

@@ -154,7 +154,7 @@ export async function closeDraw() {
 
 export async function runDraw() {
   const state = await drawState();
-  if (!state.closedAt || state.winner) return;
+  if (!raffleSalesClosed() || state.winner) return;
   const rows = await orders();
   const { pot, entries } = summarize(rows);
   if (!entries) return;
@@ -167,8 +167,8 @@ export async function runDraw() {
       await getDynamoDocClient().send(new UpdateCommand({
         TableName: getContentTableName(), Key: drawKey,
         UpdateExpression: "SET winner = :winner",
-        ConditionExpression: "closedAt = :closed AND attribute_not_exists(winner)",
-        ExpressionAttributeValues: { ":closed": state.closedAt, ":winner": winner },
+        ConditionExpression: "attribute_not_exists(winner)",
+        ExpressionAttributeValues: { ":winner": winner },
       }));
       return;
     }
