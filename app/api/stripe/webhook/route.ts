@@ -1,4 +1,4 @@
-import { issueTickets } from "@/lib/raffle";
+import { issueTickets, issueInlineTickets } from "@/lib/raffle";
 import Stripe from "stripe";
 import { requireEnv } from "@/lib/env";
 import { recordPaymentAndUpdateRaised, type Payment } from "@/lib/content/payments";
@@ -27,6 +27,10 @@ export async function POST(request: Request) {
 
   if (event.type === "payment_intent.succeeded") {
     const intent = event.data.object;
+    if (intent.metadata.paymentKind === "raffle-inline") {
+      await issueInlineTickets(intent);
+      return Response.json({ received: true });
+    }
     const targetType = intent.metadata.targetType;
 
     let payment: Payment | undefined;

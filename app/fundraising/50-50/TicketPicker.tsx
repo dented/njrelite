@@ -1,5 +1,7 @@
 "use client";
 
+import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
+import { loadStripe } from "@stripe/stripe-js";
 import { ticketPrice, validCount } from "@/lib/raffle-pricing";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -23,20 +25,82 @@ export function Pot({ cents, active }: { cents: number | null; active: boolean }
   </div>;
 }
 
-export default function TicketPicker({ checkout, active, local }: {
-  checkout: (data: FormData) => Promise<void>;
+const key = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
+const stripePromise = key?.startsWith("pk_test_") ? loadStripe(key) : null;
+
+function Payment({ amount, back }: { amount: string; back: () => void }) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (ready) return;
+    const timer = setTimeout(() => setError("Stripe is taking longer than expected. If the form stays blank, open this page in a regular browser or check your content blocker."), 20000);
+    return () => clearTimeout(timer);
+  }, [ready]);
+  const [error, setError] = useState("");
+  return <form onSubmit={async event => {
+    event.preventDefault();
+    if (!stripe || !elements || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await stripe.confirmPayment({
+        elements, redirect: "if_required",
+        confirmParams: { return_url: window.location.origin + window.location.pathname },
+      });
+      if (result.paymentIntent) {
+        window.location.replace("?payment_intent=" + encodeURIComponent(result.paymentIntent.id));
+        return;
+      }
+      setError(result.error.message || "Please check your payment details.");
+    } catch {
+      setError("Payment status unknown. Check your receipt before retrying.");
+    }
+    setBusy(false);
+  }}>
+    <div className="d-flex align-items-center justify-content-between mb-3">
+      <h2 className="h4 mb-0">Payment details</h2>
+      <button type="button" className="btn btn-outline-dark btn-sm" disabled={busy} onClick={back}>Edit order</button>
+    </div>
+    <PaymentElement onReady={() => { setReady(true); setError(""); }} onLoadError={() => setError("Stripe could not load. Please reload the page.")} />
+    {error && <p role="alert" className="text-danger mt-3">{error}</p>}
+    <button className="btn btn-njr btn-njr-primary w-100 mt-3" disabled={!stripe || !ready || busy}>
+      {busy ? "Processing…" : "Pay " + amount}
+    </button>
+  </form>;
+}
+
+export default function TicketPicker({ checkout, active }: {
+  checkout: (data: FormData) => Promise<string | null>;
   active: boolean;
-  local: boolean;
 }) {
   const [preset, setPreset] = useState<number | null>(3);
   const [custom, setCustom] = useState("");
-  const [review, setReview] = useState(false);
+  const [secret, setSecret] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const count = preset ?? Number(custom);
   const valid = validCount(count);
   const amount = valid ? "$" + (ticketPrice(count) / 100).toLocaleString("en-CA") + " CAD" : "—";
-  return <form action={checkout} onChange={() => setReview(false)} onSubmit={event => {
-    if (!active) { event.preventDefault(); setReview(true); }
-  }}>
+  return <>
+    <form hidden={!!secret} onSubmit={async event => {
+      event.preventDefault();
+      if (busy || !active || !valid) return;
+      setBusy(true);
+      setError("");
+      try {
+        const value = await checkout(new FormData(event.currentTarget));
+        if (value) setSecret(value);
+        else setError("Check your details and make sure sales are still open.");
+      } catch {
+        setError("Unable to start payment. Please try again.");
+      } finally {
+        setBusy(false);
+      }
+    }}>
+    <fieldset disabled={busy}>
+    <h2>Choose your tickets</h2>
     <p className="text-secondary">$10 each · $25 for every 3 tickets</p>
     <fieldset className="mb-3">
       <legend className="visually-hidden">Ticket quantity</legend>
@@ -80,13 +144,16 @@ export default function TicketPicker({ checkout, active, local }: {
     <div className="d-flex justify-content-between my-3 fw-bold fs-5">
       <span>Amount</span><output>{amount}</output>
     </div>
-    <button disabled={!valid || (!active && !local)} className="btn btn-njr btn-njr-primary w-100 py-3">
-      {valid ? `Buy ${count} ticket${count === 1 ? "" : "s"} · ${amount}` : "Enter a ticket quantity"}
+    {error && <p role="alert" className="text-danger">{error}</p>}
+    <button disabled={!valid || !active} className="btn btn-njr btn-njr-primary w-100 py-3">
+      {busy ? "Loading payment…" : "Continue to payment"}
     </button>
-    <div className="text-secondary text-center mt-3 small">Checkout with <strong>Stripe</strong> · {active ? "Test mode" : "Sales not yet open"}</div>
-    {review && <div role="status" className="alert alert-light border mt-3 mb-0">
-      <strong>Order preview · {amount}</strong><br />
-      Stripe test credentials aren’t connected. No payment was taken or tickets issued.
-    </div>}
-  </form>;
+    </fieldset>
+    {!active && <p>Sales not yet open</p>}
+    </form>
+    {secret && <Elements stripe={stripePromise} options={{ clientSecret: secret }}>
+      <p>{count} {count === 1 ? "ticket" : "tickets"} · {amount}</p>
+      <Payment amount={amount} back={() => setSecret(null)} />
+    </Elements>}
+  </>;
 }

@@ -7,18 +7,18 @@ import { useRaffleCli } from "./raffle";
 const run = promisify(execFile);
 
 // Local development only. Keep CLI credentials in Stripe's own credential store.
-async function sandboxSession(args: string[]): Promise<Stripe.Checkout.Session> {
+async function sandboxIntent(args: string[]): Promise<Stripe.PaymentIntent> {
   const { stdout: identity } = await run("stripe", ["whoami", "--format", "json"]);
   const account = JSON.parse(identity);
   if (account.account_id !== process.env.RAFFLE_CLI_ACCOUNT || account.mode !== "test") {
     throw new Error("Wrong Stripe sandbox");
   }
   const { stdout } = await run("stripe", args, { timeout: 20000 });
-  const session = JSON.parse(stdout);
-  if (session.livemode !== false || !session.id?.startsWith("cs_test_")) {
-    throw new Error("Expected a Stripe test session");
+  const intent = JSON.parse(stdout);
+  if (intent.livemode !== false || !intent.id?.startsWith("pi_")) {
+    throw new Error("Expected a Stripe test intent");
   }
-  return session;
+  return intent;
 }
 
 function fields(value: unknown, key = ""): string[] {
@@ -29,14 +29,14 @@ function fields(value: unknown, key = ""): string[] {
   return ["-d", key + "=" + String(value)];
 }
 
-export function createCheckout(params: Stripe.Checkout.SessionCreateParams) {
+export function createIntent(params: Stripe.PaymentIntentCreateParams) {
   return useRaffleCli()
-    ? sandboxSession(["post", "/v1/checkout/sessions", ...fields(params)])
-    : getStripe().checkout.sessions.create(params);
+    ? sandboxIntent(["post", "/v1/payment_intents", ...fields(params)])
+    : getStripe().paymentIntents.create(params);
 }
 
-export function retrieveCheckout(id: string) {
+export function retrieveIntent(id: string) {
   return useRaffleCli()
-    ? sandboxSession(["get", "/v1/checkout/sessions/" + id])
-    : getStripe().checkout.sessions.retrieve(id);
+    ? sandboxIntent(["get", "/v1/payment_intents/" + id])
+    : getStripe().paymentIntents.retrieve(id);
 }

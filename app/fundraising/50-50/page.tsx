@@ -1,10 +1,10 @@
 import TicketPicker, { Pot } from "./TicketPicker";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+
 import { z } from "zod";
 import { ticketPrice, validCount } from "@/lib/raffle-pricing";
-import { drawState, potTotal, issueTickets, previewOrigin } from "@/lib/raffle";
-import { createCheckout, retrieveCheckout } from "@/lib/raffle-checkout";
+import { drawState, potTotal, issueInlineTickets, previewOrigin } from "@/lib/raffle";
+import { createIntent, retrieveIntent } from "@/lib/raffle-checkout";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -12,6 +12,7 @@ export const metadata = {
   description: "Support Niagara Jr Elite hockey. One ticket for $10 or three for $25 CAD.",
   referrer: "no-referrer" as const,
 };
+const key = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 const path = "/fundraising/50-50";
 
 async function checkout(data: FormData) {
@@ -26,42 +27,22 @@ async function checkout(data: FormData) {
     }),
     tickets: z.coerce.number().refine(validCount),
   }).safeParse(Object.fromEntries(data));
-  if (!origin || !result.success || (await drawState()).closedAt) redirect(path + "?error=1");
+  if (!origin || !key?.startsWith("pk_test_") || !result.success || (await drawState()).closedAt) return null;
   const { name, email, phone, tickets } = result.data;
-  const metadata = { paymentKind: "raffle-preview", tickets: String(tickets), name, phone };
-
-  let url;
-  try {
-    const session = await createCheckout({
-      mode: "payment",
-      payment_method_types: ["card"],
-      customer_email: email,
-      metadata,
-      payment_intent_data: { metadata, receipt_email: email },
-      line_items: [{
-        quantity: 1,
-        price_data: {
-          currency: "cad",
-          unit_amount: ticketPrice(tickets),
-          product_data: { name: `Niagara Jr Elite 50/50 · ${tickets} test ticket(s)` },
-        },
-      }],
-      success_url: origin + path + "?session_id={CHECKOUT_SESSION_ID}",
-      cancel_url: origin + path + "?cancelled=1",
-    });
-    url = session.url;
-  } catch {
-    console.error("Unable to start 50/50 test checkout");
-  }
-  redirect(url || path + "?error=1");
+  const intent = await createIntent({
+    amount: ticketPrice(tickets), currency: "cad", payment_method_types: ["card"],
+    receipt_email: email, description: `Niagara Jr Elite 50/50 · ${tickets} test tickets`,
+    metadata: { paymentKind: "raffle-inline", tickets: String(tickets), name, phone },
+  });
+  return intent.livemode ? null : intent.client_secret;
 }
 
 async function confirm(id: string) {
-  if (!/^cs_test_[a-zA-Z0-9]+$/.test(id)) return;
+  if (!/^pi_[a-zA-Z0-9]+$/.test(id)) return;
   try {
-    return await issueTickets(await retrieveCheckout(id));
+    return await issueInlineTickets(await retrieveIntent(id));
   } catch {
-    console.error("Unable to confirm 50/50 test checkout");
+    console.error("Unable to confirm 50/50 test payment");
   }
 }
 
@@ -69,8 +50,8 @@ export default async function Draw({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const query = await searchParams;
-  const preview = Boolean(previewOrigin());
-  const id = preview && typeof query.session_id === "string" ? query.session_id : "";
+  const preview = Boolean(previewOrigin() && key?.startsWith("pk_test_"));
+  const id = preview && typeof query.payment_intent === "string" ? query.payment_intent : "";
   const tickets = id ? await confirm(id) : undefined;
   const closed = preview && (await drawState()).closedAt;
   const total = preview ? await potTotal() : 0;
@@ -99,10 +80,8 @@ export default async function Draw({ searchParams }: {
                 ) : closed ? <h2>Ticket sales are closed</h2> : id ? (
                   <p role="alert">We couldn't confirm this order. Refresh to check again before retrying payment.</p>
                 ) : <>
-                  <h2>Choose your tickets</h2>
-                  {query.cancelled && <p role="status">Checkout cancelled. No tickets issued.</p>}
-                  {query.error && <p role="alert">Checkout is unavailable. Please try again later.</p>}
-                  <TicketPicker checkout={checkout} active={preview} local={process.env.NODE_ENV === "development"} />
+
+                  <TicketPicker checkout={checkout} active={preview} />
                 </>}
               </div>
             </div>

@@ -19,15 +19,25 @@ export function previewOrigin() {
 
 // Both the signed webhook and the return page can arrive first.
 export async function issueTickets(session: Stripe.Checkout.Session) {
-  const count = Number(session.metadata?.tickets);
-  if (session.livemode || session.metadata?.paymentKind !== "raffle-preview" ||
-      session.payment_status !== "paid" || session.currency !== "cad" ||
-      !validCount(count) || session.amount_total !== ticketPrice(count) || !session.customer_details?.email) {
-    return;
-  }
+  if (session.metadata?.paymentKind !== "raffle-preview") return;
+  return recordOrder(session.id, session.livemode, session.payment_status === "paid", session.currency,
+    session.amount_total, session.metadata, session.customer_details?.email, session.payment_intent);
+}
+
+export function issueInlineTickets(intent: Stripe.PaymentIntent) {
+  if (intent.metadata.paymentKind !== "raffle-inline") return;
+  return recordOrder(intent.id, intent.livemode, intent.status === "succeeded", intent.currency,
+    intent.amount_received, intent.metadata, intent.receipt_email, intent.id);
+}
+
+async function recordOrder(id: string, live: boolean, paid: boolean, currency: string | null,
+  amount: number | null, metadata: Stripe.Metadata, email: string | null | undefined,
+  paymentIntent: Stripe.Checkout.Session["payment_intent"]) {
+  const count = Number(metadata.tickets);
+  if (live || !paid || currency !== "cad" || !validCount(count) || amount !== ticketPrice(count) || !email) return;
   const client = getDynamoDocClient();
   const TableName = getContentTableName();
-  const Key = { pk: "RAFFLE#TEST", sk: session.id };
+  const Key = { pk: "RAFFLE#TEST", sk: id };
   // Compare-and-swap the sequence and order together. A retry never burns numbers.
   for (let attempt = 0; attempt < 6; attempt++) {
     const existing = await client.send(new GetCommand({ TableName, Key, ConsistentRead: true }));
@@ -35,9 +45,9 @@ export async function issueTickets(session: Stripe.Checkout.Session) {
     const state = await drawState();
     const tickets = state.closedAt ? [] : Array.from({ length: count }, (_, i) =>
       "NJE-T01-" + String(state.sequence + i + 1).padStart(6, "0"));
-    const order = { ...Key, tickets, email: session.customer_details.email,
-      name: session.metadata.name, phone: session.metadata.phone, requested: count,
-      amountCents: session.amount_total, paymentIntent: session.payment_intent, created: session.created };
+    const order = { ...Key, tickets, email,
+      name: metadata.name, phone: metadata.phone, requested: count,
+      amountCents: amount, paymentIntent, created: Math.floor(Date.now() / 1000) };
     try {
       await client.send(new TransactWriteCommand({ TransactItems: [
         { Put: { TableName, Item: order, ConditionExpression: "attribute_not_exists(pk)" } },

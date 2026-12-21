@@ -135,12 +135,12 @@ Output: `out/`
 
 ### 50/50 preview
 
-Open /fundraising/50-50. Pricing is public. Local development shows an order preview without credentials; a Stripe test secret enables hosted checkout using the local port. For hosted previews set
-RAFFLE_TEST_ORIGIN (e.g. http://localhost:3000), STRIPE_SECRET_KEY (sk_test_ only)
-and STRIPE_WEBHOOK_SECRET are set. Use a development DynamoDB table and AWS region.
-Forward checkout.session.completed to /api/stripe/webhook in addition to existing
-payment events. Test both bundles with Stripe test cards, cancel, then replay a
-completed event: expect one RAFFLE#TEST record per Checkout session, not a donation.
+Open /fundraising/50-50. Inline Stripe Elements requires a matching test pair:
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY (pk_test_) and STRIPE_SECRET_KEY (sk_test_).
+For deployed previews also set RAFFLE_TEST_ORIGIN and STRIPE_WEBHOOK_SECRET.
+Use a development DynamoDB table and AWS region. Forward payment_intent.succeeded
+to /api/stripe/webhook. Replaying the event should produce only one RAFFLE#TEST
+order per PaymentIntent. Existing hosted Checkout events are still supported.
 The confirmation page shows test numbers; no ticket email is sent.
 
 Do not launch real sales without verifying Stripe approval, applicable Ontario
@@ -152,4 +152,4 @@ set RAFFLE_CLI_ACCOUNT to the expected sandbox account ID and RAFFLE_TEST_ORIGIN
 to the local server origin. The adapter checks the account and test mode before
 each request and never uses live mode. Use synthetic contact details only:
 CLI arguments can be visible to local processes. Without webhook forwarding,
-return to the site from Checkout to record the test order.
+allow the inline confirmation page to load to record the test order.

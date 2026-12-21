@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type Stripe from "stripe";
-import { closeDraw, runDraw, issueTickets, previewOrigin } from "../lib/raffle";
+import { closeDraw, runDraw, issueInlineTickets, issueTickets, previewOrigin } from "../lib/raffle";
 
 test("live keys never enable preview checkout", () => {
   process.env.RAFFLE_TEST_ORIGIN = "http://localhost:3000";
@@ -70,6 +70,17 @@ test("paid bundles issue stable ticket numbers on replay", async (t) => {
     assert.deepEqual(await issueTickets(order), tickets);
   }
   assert.equal(saved.size, 7);
+  const intent = { id: "pi_example", amount_received: 3500, status: "succeeded",
+    metadata: { paymentKind: "raffle-inline", tickets: "4" }, currency: "cad",
+    receipt_email: "buyer@example.org", livemode: false } as unknown as Stripe.PaymentIntent;
+  assert.equal(await issueInlineTickets({ ...intent, status: "processing" }), undefined);
+  assert.equal(await issueInlineTickets({ ...intent, amount_received: 1000 }), undefined);
+  assert.equal(await issueInlineTickets({ ...intent, livemode: true }), undefined);
+  const inline = await issueInlineTickets(intent);
+  assert.equal(inline?.length, 4);
+  assert.deepEqual(await issueInlineTickets(intent), inline);
+  inline?.forEach(ticket => issued.add(ticket));
+  assert.equal(saved.size, 8);
   await runDraw();
   assert.ok(!state.winner);
   await closeDraw();
@@ -81,7 +92,7 @@ test("paid bundles issue stable ticket numbers on replay", async (t) => {
   assert.deepEqual(late, []);
   await runDraw();
   const winner = state["winner"] as unknown as { ticket: string; entries: number };
-  assert.equal(winner.entries, 28);
+  assert.equal(winner.entries, 32);
   assert.ok(issued.has(winner.ticket));
   await runDraw();
   assert.equal(state.winner, winner);
