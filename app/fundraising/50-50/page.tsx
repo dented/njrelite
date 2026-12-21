@@ -1,4 +1,4 @@
-import TicketPicker, { Pot } from "./TicketPicker";
+import TicketPicker, { ConfirmationPolling, Pot } from "./TicketPicker";
 import Link from "next/link";
 
 import { z } from "zod";
@@ -43,10 +43,14 @@ async function checkout(data: FormData) {
 async function confirm(id: string) {
   if (!/^pi_[a-zA-Z0-9]+$/.test(id)) return;
   try {
-    return await issueInlineTickets(await retrieveIntent(id));
+    const intent = await retrieveIntent(id);
+    const tickets = await issueInlineTickets(intent);
+    if (tickets) return { tickets };
+    if (intent.status !== "succeeded") return { pending: true };
   } catch {
     console.error("Unable to confirm 50/50 payment");
   }
+  return { unresolved: true };
 }
 
 export default async function Draw({ searchParams }: {
@@ -54,7 +58,7 @@ export default async function Draw({ searchParams }: {
 }) {
   const query = await searchParams;
   const id = checkoutEnabled && typeof query.payment_intent === "string" ? query.payment_intent : "";
-  const tickets = id ? await confirm(id) : undefined;
+  const confirmation = id ? await confirm(id) : undefined;
   const closed = checkoutEnabled && raffleSalesClosed();
   const salesEndIso = raffleSalesEndIso();
   const total = checkoutEnabled ? await potTotal() : 0;
@@ -74,14 +78,21 @@ export default async function Draw({ searchParams }: {
             <div className="col-lg-6">
               <div className="bg-white text-dark rounded-4 p-4 p-md-5 shadow">
                 <p className="fundraising-section-label">Niagara Jr Elite · 50/50</p>
-                {tickets?.length ? <>
+                {confirmation?.tickets?.length ? <>
                   <h2>Your tickets</h2>
-                  <ul>{tickets.map(ticket => <li key={ticket}><code>{ticket}</code></li>)}</ul>
+                  <ul>{confirmation.tickets.map(ticket => <li key={ticket}><code>{ticket}</code></li>)}</ul>
                   <Link href={path}>Back to the draw</Link>
-                </> : tickets ? (
+                </> : confirmation && !confirmation.tickets?.length && !confirmation.pending && !confirmation.unresolved ? (
                   <p>Payment received after sales closed. No entries issued. Please contact the organizer for review.</p>
                 ) : closed ? <h2>Ticket sales are closed</h2> : id ? (
-                  <p role="alert">We couldn't confirm this order. Refresh to check again before retrying payment.</p>
+                  <>
+                    <ConfirmationPolling />
+                    {confirmation?.pending ? (
+                      <p role="status">Your payment is processing. We’re finalizing your ticket codes now. This page will update automatically.</p>
+                    ) : (
+                      <p role="alert">Stripe shows this payment as complete, but we couldn’t load your ticket codes yet. We’re still checking automatically. Please don’t retry payment.</p>
+                    )}
+                  </>
                 ) : <>
                   <p className="small text-muted">Sales close automatically at <time dateTime={salesEndIso}>July 31, 2027 at 11:59 PM ET</time>.</p>
                   <TicketPicker checkout={checkout} active={checkoutEnabled} />

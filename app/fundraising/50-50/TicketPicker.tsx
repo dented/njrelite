@@ -24,6 +24,17 @@ export function Pot({ cents }: { cents: number | null }) {
   </div>;
 }
 
+export function ConfirmationPolling() {
+  const router = useRouter();
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden) router.refresh();
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [router]);
+  return null;
+}
+
 const key = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 const stripePromise = key?.startsWith("pk_") ? loadStripe(key) : null;
 
