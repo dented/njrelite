@@ -9,6 +9,21 @@ export const metadata: Metadata = {
   description: "Join Niagara Jr Elite at upcoming community fundraising events and help support our players.",
 };
 
+function fundraiserUrl(link?: string): string | null {
+  const value = link?.trim();
+  if (!value) return null;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : null;
+  } catch {
+    try {
+      return new URL("https://" + value).toString();
+    } catch {
+      return null;
+    }
+  }
+}
+
 export default async function FundraisingPage() {
   const events = await listFundraisers();
   const hasFeaturedEvent = events.some((event) => event.featured);
@@ -66,8 +81,9 @@ export default async function FundraisingPage() {
           </div>
 
           <div className="row g-4">
-            {events.map((event, index) => (
-              <div className="col-12 col-md-6 col-lg-4" key={event.id}>
+            {events.map((event) => {
+              const link = fundraiserUrl(event.link);
+              return <div className="col-12 col-md-6 col-lg-4" key={event.id}>
                 <article
                   id={event.featured ? "featured-event" : undefined}
                   className={`fundraising-card h-100 reveal ${event.featured ? "fundraising-card-featured" : ""}`}
@@ -105,6 +121,11 @@ export default async function FundraisingPage() {
                       </div>
                     </div>
                     <p className="text-secondary mb-0">{event.description}</p>
+                    {link ? (
+                      <a className="btn btn-njr btn-outline-dark mt-4" href={link} target="_blank" rel="noreferrer">
+                        View fundraiser page
+                      </a>
+                    ) : null}
                     {event.offerings.length ? (
                       <div className="fundraising-menu mt-4" aria-label="Food available">
                         {event.offerings.map((offering) => <span key={offering}>{offering}</span>)}
@@ -112,8 +133,8 @@ export default async function FundraisingPage() {
                     ) : null}
                   </div>
                 </article>
-              </div>
-            ))}
+              </div>;
+            })}
           </div>
         </div>
       </section>

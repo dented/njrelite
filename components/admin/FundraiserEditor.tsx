@@ -8,6 +8,7 @@ const blankFundraiser = (sortOrder: number): Fundraiser => ({
   title: "New fundraiser",
   date: "Date to be announced",
   location: "Location to be announced",
+  link: "",
   description: "Add the fundraiser description here.",
   icon: "EVENT",
   accent: "#cc0000",
@@ -86,6 +87,17 @@ export default function FundraiserEditor({ initialValue }: { initialValue: Fundr
                 <div className="col-12 col-md-6">
                   <label className="form-label fw-bold" htmlFor={`location-${item.id}`}>Location</label>
                   <input id={`location-${item.id}`} className="form-control" value={item.location} onChange={(e) => update(index, { location: e.target.value })} />
+                </div>
+                <div className="col-12 col-md-6">
+                  <label className="form-label fw-bold" htmlFor={`link-${item.id}`}>Fundraiser link <span className="fw-normal text-muted">(optional)</span></label>
+                  <input
+                    id={`link-${item.id}`}
+                    className="form-control"
+                    type="url"
+                    value={item.link ?? ""}
+                    onChange={(e) => update(index, { link: e.target.value })}
+                    placeholder="https://example.com"
+                  />
                 </div>
                 <div className="col-12">
                   <label className="form-label fw-bold" htmlFor={`description-${item.id}`}>Description</label>

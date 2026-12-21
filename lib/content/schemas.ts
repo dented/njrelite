@@ -132,6 +132,7 @@ export const FundraiserSchema = z.object({
   title: z.string().trim().min(1),
   date: z.string().trim().min(1),
   location: z.string().trim().min(1),
+  link: z.string().trim().optional(),
   description: z.string().trim().min(1),
   icon: z.string().trim().min(1).max(16),
   accent: z.string().regex(/^#[0-9a-fA-F]{6}$/),

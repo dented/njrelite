@@ -1,11 +1,9 @@
 import TicketPicker, { Pot } from "./TicketPicker";
 import Link from "next/link";
-import { getCurrentTeam } from "@/lib/content/teams";
-import { comparePlayersByLastName } from "@/lib/players";
 
 import { z } from "zod";
 import { ticketPrice, validCount } from "@/lib/raffle-pricing";
-import { drawState, potTotal, issueInlineTickets, previewOrigin, raffleSalesClosed, raffleSalesEndIso } from "@/lib/raffle";
+import { potTotal, issueInlineTickets, previewOrigin, raffleSalesClosed, raffleSalesEndIso } from "@/lib/raffle";
 import { createIntent, retrieveIntent } from "@/lib/raffle-checkout";
 
 export const dynamic = "force-dynamic";
@@ -16,10 +14,12 @@ export const metadata = {
 };
 const key = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 const path = "/fundraising/50-50";
+const testMode = key?.startsWith("pk_test_") ?? false;
+const liveMode = key?.startsWith("pk_live_") ?? false;
+const checkoutEnabled = testMode || liveMode;
 
 async function checkout(data: FormData) {
   "use server";
-  const origin = previewOrigin();
   const result = z.object({
     name: z.string().trim().min(1).max(120),
     email: z.string().trim().email().max(254),
@@ -27,21 +27,19 @@ async function checkout(data: FormData) {
       const digits = value.replace(/[^0-9]/g, "").length;
       return digits >= 7 && digits <= 15;
     }),
-    playerId: z.string().default(""),
+    playerName: z.string().trim().max(120).optional(),
     tickets: z.coerce.number().refine(validCount),
   }).safeParse(Object.fromEntries(data));
-  if (!origin || !key?.startsWith("pk_test_") || !result.success || raffleSalesClosed()) return null;
-  const { name, email, phone, tickets, playerId } = result.data;
-  const player = playerId ? (await getCurrentTeam()).players.find(p => p.id === playerId) : undefined;
-  if (playerId && !player) return null;
+  if (!checkoutEnabled || !previewOrigin() || !result.success || raffleSalesClosed()) return null;
+  const { name, email, phone, tickets, playerName } = result.data;
   const intent = await createIntent({
     amount: ticketPrice(tickets), currency: "cad", payment_method_types: ["card"],
-    receipt_email: email, description: `Niagara Jr Elite 50/50 · ${tickets} test tickets`,
+    receipt_email: email, description: `Niagara Jr Elite 50/50 · ${tickets} tickets`,
     metadata: { paymentKind: "raffle-inline", tickets: String(tickets), name, phone,
-      ...(player ? { playerId: player.id, playerName: player.name } : {}),
+      ...(playerName ? { playerName } : {}),
     },
   });
-  return intent.livemode ? null : intent.client_secret;
+  return intent.client_secret;
 }
 
 async function confirm(id: string) {
@@ -49,7 +47,7 @@ async function confirm(id: string) {
   try {
     return await issueInlineTickets(await retrieveIntent(id));
   } catch {
-    console.error("Unable to confirm 50/50 test payment");
+    console.error("Unable to confirm 50/50 payment");
   }
 }
 
@@ -57,14 +55,11 @@ export default async function Draw({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const query = await searchParams;
-  const preview = Boolean(previewOrigin() && key?.startsWith("pk_test_"));
-  const id = preview && typeof query.payment_intent === "string" ? query.payment_intent : "";
+  const id = checkoutEnabled && typeof query.payment_intent === "string" ? query.payment_intent : "";
   const tickets = id ? await confirm(id) : undefined;
-  const closed = preview && raffleSalesClosed();
+  const closed = checkoutEnabled && raffleSalesClosed();
   const salesEndIso = raffleSalesEndIso();
-  const total = preview ? await potTotal() : 0;
-  const players = closed || id ? [] : [...(await getCurrentTeam()).players]
-    .sort(comparePlayersByLastName).map(({ id, name, position }) => ({ id, name, position }));
+  const total = checkoutEnabled ? await potTotal(liveMode) : 0;
   return (
     <main id="main">
       <section className="parallax bg-arena hero fundraising-hero">
@@ -74,15 +69,15 @@ export default async function Draw({ searchParams }: {
             <div className="col-lg-6">
               <Link href="/fundraising" className="text-white">← All fundraisers</Link>
               <h1 className="display-1 text-white mt-4">50/50 Draw</h1>
-              <Pot cents={total} active={preview} />
+              <Pot cents={total} testMode={testMode} />
               <p className="lead">Half the pot goes to one lucky winner. The other half helps Niagara Jr Elite players cover ice time, equipment and travel.</p>
               <p className="text-white">Ticket sales end on July 31, 2027 at 11:59 PM ET.</p>
             </div>
             <div className="col-lg-6">
               <div className="bg-white text-dark rounded-4 p-4 p-md-5 shadow">
-                <p className="fundraising-section-label">{preview ? "Test mode · No real entries" : "Niagara Jr Elite · 50/50"}</p>
+                <p className="fundraising-section-label">{testMode ? "Test mode" : "Niagara Jr Elite · 50/50"}</p>
                 {tickets?.length ? <>
-                  <h2>Your test tickets</h2>
+                  <h2>Your tickets</h2>
                   <ul>{tickets.map(ticket => <li key={ticket}><code>{ticket}</code></li>)}</ul>
                   <Link href={path}>Back to the draw</Link>
                 </> : tickets ? (
@@ -91,7 +86,7 @@ export default async function Draw({ searchParams }: {
                   <p role="alert">We couldn't confirm this order. Refresh to check again before retrying payment.</p>
                 ) : <>
                   <p className="small text-muted">Sales close automatically at <time dateTime={salesEndIso}>July 31, 2027 at 11:59 PM ET</time>.</p>
-                  <TicketPicker players={players} checkout={checkout} active={preview} />
+                  <TicketPicker checkout={checkout} active={checkoutEnabled} />
                 </>}
               </div>
             </div>

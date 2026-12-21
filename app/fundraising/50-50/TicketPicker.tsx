@@ -3,7 +3,7 @@
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { loadStripe } from "@stripe/stripe-js";
 import { ticketPrice, validCount } from "@/lib/raffle-pricing";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 export function Pot({ cents, active }: { cents: number | null; active: boolean }) {
@@ -71,39 +71,17 @@ function Payment({ amount, back }: { amount: string; back: () => void }) {
   </form>;
 }
 
-export default function TicketPicker({ checkout, active, players }: {
-  players: { id: string; name: string; position: string }[];
+export default function TicketPicker({ checkout, active }: {
   checkout: (data: FormData) => Promise<string | null>;
   active: boolean;
 }) {
-  const [playerId, setPlayerId] = useState("");
-  const [playerQuery, setPlayerQuery] = useState("");
-  const [showPlayerSuggestions, setShowPlayerSuggestions] = useState(false);
-  const supported = players.find(player => player.id === playerId);
-  const playerOptions = useMemo(() => players.map((player) => ({ id: player.id, label: player.name })), [players]);
-  const filteredPlayerOptions = useMemo(() => {
-    const query = playerQuery.trim().toLowerCase();
-    if (!query) return playerOptions;
-    return playerOptions.filter((option) => option.label.toLowerCase().includes(query));
-  }, [playerOptions, playerQuery]);
+  const [playerName, setPlayerName] = useState("");
   const [preset, setPreset] = useState<number | null>(3);
   const [custom, setCustom] = useState("");
   const [secret, setSecret] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  function onPlayerInputChange(value: string) {
-    setPlayerQuery(value);
-    const query = value.trim().toLowerCase();
-    const exact = playerOptions.find((option) => option.label.toLowerCase() === query);
-    setPlayerId(exact?.id ?? "");
-  }
-
-  function choosePlayer(playerOption: { id: string; label: string }) {
-    setPlayerId(playerOption.id);
-    setPlayerQuery(playerOption.label);
-    setShowPlayerSuggestions(false);
-  }
   const count = preset ?? Number(custom);
   const valid = validCount(count);
   const amount = valid ? "$" + (ticketPrice(count) / 100).toLocaleString("en-CA") + " CAD" : "—";
@@ -150,31 +128,15 @@ export default function TicketPicker({ checkout, active, players }: {
         value={custom} onChange={event => setCustom(event.target.value)} />}
     </fieldset>
     <input type="hidden" name="tickets" value={valid ? count : ""} />
-    <label className="w-100 mb-2 fw-semibold">Player last name to support (optional)
-      <div className="position-relative">
-        <input
-          className="form-control"
-          value={playerQuery}
-          onChange={event => onPlayerInputChange(event.target.value)}
-          onFocus={() => setShowPlayerSuggestions(true)}
-          onBlur={() => setTimeout(() => setShowPlayerSuggestions(false), 120)}
-          placeholder="Type first or last name"
-          autoComplete="off"
-        />
-        {showPlayerSuggestions && filteredPlayerOptions.length > 0 && (
-          <ul className="list-group position-absolute w-100 shadow-sm" style={{ zIndex: 20, maxHeight: 220, overflowY: "auto" }}>
-            <li className="list-group-item list-group-item-action" onMouseDown={() => { setPlayerId(""); setPlayerQuery(""); setShowPlayerSuggestions(false); }}>
-              Entire team
-            </li>
-            {filteredPlayerOptions.map((option) => (
-              <li key={option.id} className="list-group-item list-group-item-action" onMouseDown={() => choosePlayer(option)}>
-                {option.label}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <input type="hidden" name="playerId" value={playerId} />
+    <label className="w-100 mb-2 fw-semibold">Player name to support (optional)
+      <input
+        className="form-control"
+        name="playerName"
+        value={playerName}
+        onChange={event => setPlayerName(event.target.value)}
+        maxLength={120}
+        placeholder="Enter player name"
+      />
     </label>
     <label className="w-100 mb-2 fw-semibold">Full name
       <input className="form-control" name="name" autoComplete="name" required maxLength={120} pattern=".*\S.*" />
@@ -203,7 +165,7 @@ export default function TicketPicker({ checkout, active, players }: {
     </form>
     {secret && <Elements stripe={stripePromise} options={{ clientSecret: secret }}>
       <p>{count} {count === 1 ? "ticket" : "tickets"} · {amount}</p>
-      <p>Supporting: <strong>{supported?.name ?? "Entire team"}</strong></p>
+      <p>Supporting: <strong>{playerName.trim() || "Entire team"}</strong></p>
       <Payment amount={amount} back={() => setSecret(null)} />
     </Elements>}
   </>;
