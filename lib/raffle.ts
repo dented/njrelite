@@ -1,6 +1,7 @@
 import type Stripe from "stripe";
 import { GetCommand, TransactWriteCommand, UpdateCommand, QueryCommand, type QueryCommandInput } from "@aws-sdk/lib-dynamodb";
 import { getContentTableName, getDynamoDocClient } from "@/lib/dynamodb";
+import { randomUUID } from "node:crypto";
 
 import { ticketPrice, validCount } from "./raffle-pricing";
 
@@ -66,6 +67,70 @@ export function issueInlineTickets(intent: Stripe.PaymentIntent) {
     intent.amount_received || intent.amount, intent.metadata, intent.receipt_email, intent.id);
 }
 
+export async function issueManualTickets(input: {
+  tickets: number;
+  email: string;
+  name?: string;
+  phone?: string;
+  playerName?: string;
+  playerId?: string;
+  reference?: string;
+}) {
+  if (!validCount(input.tickets)) throw new Error("Invalid ticket count");
+  const email = input.email.trim();
+  if (!email) throw new Error("Email is required");
+  const mode = currentMode();
+  const state = await drawState(mode);
+  if (state.winner) throw new Error("Draw already completed");
+  const reference = input.reference?.trim();
+  const orderId = reference ? `manual:${reference}` : `manual:${randomUUID()}`;
+  const client = getDynamoDocClient();
+  const TableName = getContentTableName();
+  const Key = { pk: ordersPk(mode), sk: orderId };
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const existing = await client.send(new GetCommand({ TableName, Key, ConsistentRead: true }));
+    if (existing.Item) {
+      const order = existing.Item as Order;
+      return { orderId, tickets: order.tickets, created: false };
+    }
+    const latest = await drawState(mode);
+    if (latest.winner) throw new Error("Draw already completed");
+    const tickets = Array.from({ length: input.tickets }, (_, i) =>
+      "NJE-27-" + String(latest.sequence + i + 1).padStart(6, "0"));
+    const order: Order = {
+      ...Key,
+      tickets,
+      email,
+      name: input.name,
+      phone: input.phone,
+      playerId: input.playerId,
+      playerName: input.playerName,
+      amountCents: ticketPrice(input.tickets),
+      requested: input.tickets,
+      paymentIntent: reference,
+      created: Math.floor(Date.now() / 1000),
+    };
+    try {
+      await client.send(new TransactWriteCommand({ TransactItems: [
+        { Put: { TableName, Item: order, ConditionExpression: "attribute_not_exists(pk)" } },
+        { Update: {
+          TableName,
+          Key: drawKey(mode),
+          UpdateExpression: "SET #seq = :next",
+          ConditionExpression: "attribute_not_exists(#seq) OR #seq = :prev",
+          ExpressionAttributeNames: { "#seq": "sequence" },
+          ExpressionAttributeValues: { ":prev": latest.sequence, ":next": latest.sequence + input.tickets },
+        } },
+      ] }));
+      return { orderId, tickets, created: true };
+    } catch (error) {
+      if (!(error instanceof Error && error.name === "TransactionCanceledException") || attempt === 5) throw error;
+      await new Promise(resolve => setTimeout(resolve, 20 * 2 ** attempt));
+    }
+  }
+  throw new Error("Unable to issue manual tickets");
+}
+
 async function recordOrder(id: string, live: boolean, paid: boolean, currency: string | null,
   amount: number | null, metadata: Stripe.Metadata, email: string | null | undefined,
   paymentIntent: Stripe.Checkout.Session["payment_intent"]) {
@@ -107,9 +172,9 @@ async function recordOrder(id: string, live: boolean, paid: boolean, currency: s
 }
 
 type Order = {
-  sk: string; tickets: string[]; email: string; phone?: string; name?: string;
+  pk: string; sk: string; tickets: string[]; email: string; phone?: string; name?: string;
   playerId?: string; playerName?: string;
-  amountCents: number; requested?: number;
+  amountCents: number; requested?: number; paymentIntent?: string | null; created?: number;
 };
 type DrawState = {
   sequence: number; closedAt?: string;
