@@ -66,7 +66,7 @@ function StripePaymentForm({ amount, onBack }: { amount: number; onBack: () => v
 
 export default function DonateForm({ players, playerId, raisedAmount = 4000, goalAmount = 10000 }: DonateFormProps) {
   const playerOptions = useMemo(
-    () => players.map((player) => ({ id: player.id, label: `${player.name} (${player.position})` })),
+    () => players.map((player) => ({ id: player.id, label: player.name })),
     [players]
   );
   const [playerIdFromQuery, setPlayerIdFromQuery] = useState<string>();
@@ -81,6 +81,8 @@ export default function DonateForm({ players, playerId, raisedAmount = 4000, goa
   const [amount, setAmount] = useState<number | "">("");
   const [sponsorshipType, setSponsorshipType] = useState<SponsorType>(initialPlayerId ? "Player" : "Team");
   const [selectedPlayerId, setSelectedPlayerId] = useState(initialPlayerId);
+  const [playerQuery, setPlayerQuery] = useState("");
+  const [showPlayerSuggestions, setShowPlayerSuggestions] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [clientSecret, setClientSecret] = useState("");
@@ -93,6 +95,31 @@ export default function DonateForm({ players, playerId, raisedAmount = 4000, goa
   useEffect(() => {
     if (initialPlayerId) { setSponsorshipType("Player"); setSelectedPlayerId(initialPlayerId); }
   }, [initialPlayerId]);
+
+  useEffect(() => {
+    if (!selectedPlayerId) return;
+    const selected = playerOptions.find((option) => option.id === selectedPlayerId);
+    if (selected) setPlayerQuery(selected.label);
+  }, [playerOptions, selectedPlayerId]);
+
+  const filteredPlayerOptions = useMemo(() => {
+    const query = playerQuery.trim().toLowerCase();
+    if (!query) return playerOptions;
+    return playerOptions.filter((option) => option.label.toLowerCase().includes(query));
+  }, [playerOptions, playerQuery]);
+
+  function onPlayerInputChange(value: string) {
+    setPlayerQuery(value);
+    const query = value.trim().toLowerCase();
+    const exact = playerOptions.find((option) => option.label.toLowerCase() === query);
+    setSelectedPlayerId(exact?.id ?? "");
+  }
+
+  function choosePlayer(playerOption: { id: string; label: string }) {
+    setSelectedPlayerId(playerOption.id);
+    setPlayerQuery(playerOption.label);
+    setShowPlayerSuggestions(false);
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -140,10 +167,34 @@ export default function DonateForm({ players, playerId, raisedAmount = 4000, goa
           </div>
           {sponsorshipType === "Player" && <div className="mb-3">
             <label className="form-label fw-bold" htmlFor="playerSponsor">Select Player</label>
-            <select id="playerSponsor" className="form-select" value={selectedPlayerId} onChange={(event) => setSelectedPlayerId(event.target.value)} style={{ borderRadius: 16 }}>
-              <option value="">Choose a player</option>
-              {playerOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-            </select>
+            <div className="position-relative">
+              <input
+                id="playerSponsor"
+                type="text"
+                className="form-control"
+                value={playerQuery}
+                onChange={(event) => onPlayerInputChange(event.target.value)}
+                onFocus={() => setShowPlayerSuggestions(true)}
+                onBlur={() => setTimeout(() => setShowPlayerSuggestions(false), 120)}
+                placeholder="Type first or last name"
+                autoComplete="off"
+                style={{ borderRadius: 16 }}
+                required
+              />
+              {showPlayerSuggestions && filteredPlayerOptions.length > 0 && (
+                <ul className="list-group position-absolute w-100 shadow-sm" style={{ zIndex: 20, maxHeight: 220, overflowY: "auto" }}>
+                  {filteredPlayerOptions.map((option) => (
+                    <li key={option.id} className="list-group-item list-group-item-action" onMouseDown={() => choosePlayer(option)}>
+                      {option.label}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <input type="hidden" name="playerId" value={selectedPlayerId} />
+            {playerQuery.trim().length > 0 && !selectedPlayerId && (
+              <div className="form-text text-danger">Pick a player from the dropdown list.</div>
+            )}
           </div>}
           <div id="donationFeeSummary" className="rounded border bg-light p-3 mb-3">
             <p className="small mb-2">Credit card processing fees are added to each donation.</p>
