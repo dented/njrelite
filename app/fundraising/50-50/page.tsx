@@ -5,7 +5,7 @@ import { comparePlayersByLastName } from "@/lib/players";
 
 import { z } from "zod";
 import { ticketPrice, validCount } from "@/lib/raffle-pricing";
-import { drawState, potTotal, issueInlineTickets, previewOrigin } from "@/lib/raffle";
+import { drawState, potTotal, issueInlineTickets, previewOrigin, raffleSalesClosed, raffleSalesEndIso } from "@/lib/raffle";
 import { createIntent, retrieveIntent } from "@/lib/raffle-checkout";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +30,7 @@ async function checkout(data: FormData) {
     playerId: z.string().default(""),
     tickets: z.coerce.number().refine(validCount),
   }).safeParse(Object.fromEntries(data));
-  if (!origin || !key?.startsWith("pk_test_") || !result.success || (await drawState()).closedAt) return null;
+  if (!origin || !key?.startsWith("pk_test_") || !result.success || raffleSalesClosed()) return null;
   const { name, email, phone, tickets, playerId } = result.data;
   const player = playerId ? (await getCurrentTeam()).players.find(p => p.id === playerId) : undefined;
   if (playerId && !player) return null;
@@ -60,7 +60,8 @@ export default async function Draw({ searchParams }: {
   const preview = Boolean(previewOrigin() && key?.startsWith("pk_test_"));
   const id = preview && typeof query.payment_intent === "string" ? query.payment_intent : "";
   const tickets = id ? await confirm(id) : undefined;
-  const closed = preview && (await drawState()).closedAt;
+  const closed = preview && raffleSalesClosed();
+  const salesEndIso = raffleSalesEndIso();
   const total = preview ? await potTotal() : 0;
   const players = closed || id ? [] : [...(await getCurrentTeam()).players]
     .sort(comparePlayersByLastName).map(({ id, name, position }) => ({ id, name, position }));
@@ -75,7 +76,7 @@ export default async function Draw({ searchParams }: {
               <h1 className="display-1 text-white mt-4">50/50 Draw</h1>
               <Pot cents={total} active={preview} />
               <p className="lead">Half the pot goes to one lucky winner. The other half helps Niagara Jr Elite players cover ice time, equipment and travel.</p>
-              <p className="text-white">Draw date, eligibility and official rules will be posted before sales open.</p>
+              <p className="text-white">Ticket sales end on July 31, 2027 at 11:59 PM ET.</p>
             </div>
             <div className="col-lg-6">
               <div className="bg-white text-dark rounded-4 p-4 p-md-5 shadow">
@@ -89,7 +90,7 @@ export default async function Draw({ searchParams }: {
                 ) : closed ? <h2>Ticket sales are closed</h2> : id ? (
                   <p role="alert">We couldn't confirm this order. Refresh to check again before retrying payment.</p>
                 ) : <>
-
+                  <p className="small text-muted">Sales close automatically at <time dateTime={salesEndIso}>July 31, 2027 at 11:59 PM ET</time>.</p>
                   <TicketPicker players={players} checkout={checkout} active={preview} />
                 </>}
               </div>

@@ -4,6 +4,16 @@ import { getContentTableName, getDynamoDocClient } from "@/lib/dynamodb";
 
 import { ticketPrice, validCount } from "./raffle-pricing";
 
+const raffleSalesEndAt = new Date("2027-08-01T03:59:59.999Z");
+
+export function raffleSalesEndIso() {
+  return raffleSalesEndAt.toISOString();
+}
+
+export function raffleSalesClosed() {
+  return Date.now() >= raffleSalesEndAt.getTime();
+}
+
 export function useRaffleCli() {
   const origin = process.env.RAFFLE_TEST_ORIGIN;
   const localhostOrigin = !!origin && (() => {
@@ -51,9 +61,10 @@ async function recordOrder(id: string, live: boolean, paid: boolean, currency: s
   for (let attempt = 0; attempt < 6; attempt++) {
     const existing = await client.send(new GetCommand({ TableName, Key, ConsistentRead: true }));
     if (existing.Item) return (existing.Item as Order).tickets;
+    const closed = raffleSalesClosed();
     const state = await drawState();
-    const tickets = state.closedAt ? [] : Array.from({ length: count }, (_, i) =>
-      "NJE-T01-" + String(state.sequence + i + 1).padStart(6, "0"));
+    const tickets = closed ? [] : Array.from({ length: count }, (_, i) =>
+      "NJE-27-" + String(state.sequence + i + 1).padStart(6, "0"));
     const order = { ...Key, tickets, email,
       name: metadata.name, phone: metadata.phone, requested: count,
       playerId: metadata.playerId, playerName: metadata.playerName,
@@ -61,10 +72,10 @@ async function recordOrder(id: string, live: boolean, paid: boolean, currency: s
     try {
       await client.send(new TransactWriteCommand({ TransactItems: [
         { Put: { TableName, Item: order, ConditionExpression: "attribute_not_exists(pk)" } },
-        ...(state.closedAt ? [] : [{ Update: {
+        ...(closed ? [] : [{ Update: {
           TableName, Key: drawKey,
           UpdateExpression: "SET #seq = :next",
-          ConditionExpression: "attribute_not_exists(closedAt) AND (attribute_not_exists(#seq) OR #seq = :prev)",
+          ConditionExpression: "attribute_not_exists(#seq) OR #seq = :prev",
           ExpressionAttributeNames: { "#seq": "sequence" },
           ExpressionAttributeValues: { ":prev": state.sequence, ":next": state.sequence + count },
         } }]),
